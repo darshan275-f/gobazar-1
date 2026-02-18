@@ -5,7 +5,7 @@ import { BACKEND_URL } from "@/lib/api-config"
 export async function GET(request: Request) {
   try {
     console.log('🛒 [Cart API] GET request received')
-    const cookieStore = cookies()
+    const cookieStore = await cookies()
     const token = cookieStore.get('auth-token')?.value || cookieStore.get('token')?.value
 
     console.log('🔑 [Cart API] Token found:', !!token)
@@ -28,6 +28,11 @@ export async function GET(request: Request) {
 
     console.log('📊 [Cart API] Backend response status:', response.status)
 
+    if (response.status === 401) {
+      console.log('🔑 [Cart API] Token expired/invalid, returning empty cart')
+      return NextResponse.json({ success: true, data: [] })
+    }
+
     if (!response.ok) {
       throw new Error('Failed to fetch cart from backend')
     }
@@ -44,7 +49,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     console.log('🛒 [Cart API] POST request received')
-    const cookieStore = cookies()
+    const cookieStore = await cookies()
     const token = cookieStore.get('auth-token')?.value || cookieStore.get('token')?.value
 
     console.log('🔑 [Cart API] Token found:', !!token)
@@ -96,7 +101,7 @@ export async function POST(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    const cookieStore = cookies()
+    const cookieStore = await cookies()
     const token = cookieStore.get('auth-token')?.value || cookieStore.get('token')?.value
 
     if (!token) {
@@ -129,7 +134,7 @@ export async function PUT(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const cookieStore = cookies()
+    const cookieStore = await cookies()
     const token = cookieStore.get('auth-token')?.value || cookieStore.get('token')?.value
 
     if (!token) {

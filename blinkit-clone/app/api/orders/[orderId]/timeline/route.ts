@@ -7,7 +7,7 @@ export async function GET(
   { params }: { params: { orderId: string } }
 ) {
   try {
-    const cookieStore = cookies()
+    const cookieStore = await cookies()
     const token = cookieStore.get('token')?.value
 
     if (!token) {

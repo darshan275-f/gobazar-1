@@ -4,7 +4,7 @@ import { BACKEND_URL } from "@/lib/api-config"
 
 export async function GET(request: Request) {
   try {
-    const cookieStore = cookies()
+    const cookieStore = await cookies()
     const token = cookieStore.get('auth-token')?.value || cookieStore.get('token')?.value
 
     if (!token) {
@@ -32,7 +32,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const cookieStore = cookies()
+    const cookieStore = await cookies()
     const token = cookieStore.get('auth-token')?.value || cookieStore.get('token')?.value
 
     if (!token) {

@@ -4,12 +4,12 @@ import { BACKEND_URL } from "@/lib/api-config"
 
 export async function GET(request: Request) {
   try {
-    const cookieStore = cookies()
+    const cookieStore = await cookies()
     const token = cookieStore.get('auth-token')?.value || cookieStore.get('token')?.value
 
     if (!token) {
       // Return empty orders array instead of error for better UX
-      return NextResponse.json({ 
+      return NextResponse.json({
         success: true,
         data: [],
         message: 'Please login to view orders'
@@ -30,9 +30,9 @@ export async function GET(request: Request) {
     if (!response.ok) {
       const errorText = await response.text()
       console.error('Backend orders error:', response.status, errorText)
-      
+
       // Return empty array instead of error
-      return NextResponse.json({ 
+      return NextResponse.json({
         success: true,
         data: [],
         message: 'No orders found'
@@ -44,7 +44,7 @@ export async function GET(request: Request) {
   } catch (error) {
     console.error('Error fetching orders:', error)
     // Return empty array instead of error
-    return NextResponse.json({ 
+    return NextResponse.json({
       success: true,
       data: [],
       message: 'Unable to fetch orders'
@@ -54,7 +54,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const cookieStore = cookies()
+    const cookieStore = await cookies()
     const token = cookieStore.get('auth-token')?.value || cookieStore.get('token')?.value
 
     if (!token) {

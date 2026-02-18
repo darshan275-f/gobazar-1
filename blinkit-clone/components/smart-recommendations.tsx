@@ -131,7 +131,7 @@ export function SmartRecommendations({ context = "homepage", productId, category
       {/* Smart Recommendations Header */}
       {context === "homepage" && (
         <div className="container py-6">
-          <div className="flex items-center justify-between mb-6">
+          <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4">
             <div className="flex items-center space-x-3">
               <div className="p-2 bg-gradient-to-r from-purple-500 to-pink-500 rounded-lg">
                 <Sparkles className="w-6 h-6 text-white" />
@@ -141,12 +141,12 @@ export function SmartRecommendations({ context = "homepage", productId, category
                 <p className="text-gray-600">Discover products tailored just for you</p>
               </div>
             </div>
-            <div className="flex items-center space-x-2">
-              <Button variant="outline" size="sm" onClick={handleRefresh} className="bg-transparent border-gray-300">
+            <div className="flex items-center space-x-2 w-full md:w-auto">
+              <Button variant="outline" size="sm" onClick={handleRefresh} className="bg-transparent border-gray-300 flex-1 md:flex-none">
                 <RefreshCw className="w-4 h-4 mr-2" />
                 Refresh
               </Button>
-              <Button variant="outline" size="sm" className="bg-transparent border-gray-300">
+              <Button variant="outline" size="sm" className="bg-transparent border-gray-300 flex-1 md:flex-none">
                 <Settings className="w-4 h-4 mr-2" />
                 Preferences
               </Button>

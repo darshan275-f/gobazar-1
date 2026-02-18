@@ -4,7 +4,7 @@ import { BACKEND_URL } from "@/lib/api-config"
 
 export async function POST(request: Request) {
   try {
-    const cookieStore = cookies()
+    const cookieStore = await cookies()
     const token = cookieStore.get('token')?.value
 
     if (!token) {
