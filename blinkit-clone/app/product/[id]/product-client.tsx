@@ -8,9 +8,10 @@ import { ImageCarousel } from "@/components/image-carousel"
 import { VariantSelector } from "@/components/variant-selector"
 import { ProductHighlights } from "@/components/product-highlights"
 import { Button } from "@/components/ui/button"
-import { Star, Plus, Minus, Truck, DollarSign, Package } from "lucide-react"
+import { Star, Plus, Minus, Truck, DollarSign, Package, Heart } from "lucide-react"
 import { useCart } from "@/contexts/cart-context"
 import { useAuth } from "@/contexts/auth-context"
+import { useWishlist } from "@/hooks/useWishlist"
 import type { Product } from "@/types"
 import Link from "next/link"
 import { SmartRecommendations } from "@/components/smart-recommendations"
@@ -27,6 +28,7 @@ export default function ProductClient({ product: initialProduct }: { product: Pr
 
     const { items, addItem, updateQuantity } = useCart()
     const { user, openLoginModal } = useAuth()
+    const { isInWishlist, toggleWishlist, isHydrated } = useWishlist()
 
     useEffect(() => {
         if (initialProduct) {
@@ -169,7 +171,27 @@ export default function ProductClient({ product: initialProduct }: { product: Pr
                     {/* Product Details */}
                     <div className="space-y-6">
                         <div>
-                            <h1 className="text-2xl font-bold text-gray-900 mb-2 text-balance">{product.name}</h1>
+                            <div className="flex items-start justify-between gap-2 mb-2">
+                                <h1 className="text-2xl font-bold text-gray-900 text-balance flex-1">{product.name}</h1>
+                                {isHydrated && (
+                                    <button
+                                        onClick={(e) => {
+                                            e.preventDefault()
+                                            toggleWishlist(product.id)
+                                        }}
+                                        className="flex-shrink-0 transition-all duration-200"
+                                        title={isInWishlist(product.id) ? 'Remove from wishlist' : 'Add to wishlist'}
+                                    >
+                                        <Heart
+                                            className={`w-6 h-6 transition-colors duration-200 ${
+                                                isInWishlist(product.id)
+                                                    ? 'fill-red-500 stroke-red-500'
+                                                    : 'stroke-gray-400 hover:stroke-red-500'
+                                            }`}
+                                        />
+                                    </button>
+                                )}
+                            </div>
                             <Link
                                 href={`/brand/${product.brand.toLowerCase().replace(/\s+/g, "-")}`}
                                 className="text-green-600 hover:text-green-700 font-medium transition-colors"

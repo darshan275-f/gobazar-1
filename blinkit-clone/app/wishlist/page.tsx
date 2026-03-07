@@ -4,49 +4,68 @@ import { useState, useEffect } from "react"
 import { Header } from "@/components/header"
 import { ProductCard } from "@/components/product-card"
 import { Button } from "@/components/ui/button"
-import { Heart, ShoppingBag } from "lucide-react"
+import { Heart, ShoppingBag, Trash2 } from "lucide-react"
 import { useAuth } from "@/contexts/auth-context"
+import { useWishlist } from "@/hooks/useWishlist"
 import type { Product } from "@/types"
 import Link from "next/link"
 
 export default function WishlistPage() {
   const { user } = useAuth()
+  const { wishlist, clearWishlist, isHydrated } = useWishlist()
   const [wishlistProducts, setWishlistProducts] = useState<Product[]>([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     const fetchWishlistProducts = async () => {
       try {
-        // Mock wishlist - in real app, fetch from API
+        if (!isHydrated || wishlist.length === 0) {
+          setWishlistProducts([])
+          setLoading(false)
+          return
+        }
+
+        // Fetch all products
         const response = await fetch("/api/products")
-        const allProducts = await response.json()
-        // Mock: show first 3 products as wishlist items
-        setWishlistProducts(allProducts.slice(0, 3))
+        const data = await response.json()
+        const allProducts = Array.isArray(data) ? data : (data.products || data.data || [])
+
+        // Filter products that are in wishlist
+        const filtered = allProducts.filter((product: Product) => wishlist.includes(product.id))
+        setWishlistProducts(filtered)
       } catch (error) {
-        console.error("Failed to fetch wishlist:", error)
+        console.error("Failed to fetch wishlist products:", error)
+        setWishlistProducts([])
       } finally {
         setLoading(false)
       }
     }
 
-    if (user) {
-      fetchWishlistProducts()
-    } else {
-      setLoading(false)
-    }
-  }, [user])
+    fetchWishlistProducts()
+  }, [wishlist, isHydrated])
 
-  if (!user) {
+  const handleClearWishlist = () => {
+    if (window.confirm("Are you sure you want to clear your entire wishlist?")) {
+      clearWishlist()
+    }
+  }
+
+  if (!isHydrated) {
     return (
       <div className="min-h-screen bg-gray-50">
         <Header />
-        <div className="container py-16">
-          <div className="text-center">
-            <h1 className="text-2xl font-bold text-gray-900 mb-4">Please Sign In</h1>
-            <p className="text-gray-600 mb-6">You need to sign in to view your wishlist.</p>
-            <Link href="/auth/login?redirect=/wishlist">
-              <Button className="bg-green-600 hover:bg-green-700">Sign In</Button>
-            </Link>
+        <div className="container py-8">
+          <div className="animate-pulse">
+            <div className="h-8 bg-gray-200 rounded w-1/4 mb-6"></div>
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+              {Array.from({ length: 8 }).map((_, index) => (
+                <div key={index} className="bg-white rounded-lg p-4">
+                  <div className="bg-gray-200 aspect-square rounded mb-3"></div>
+                  <div className="bg-gray-200 h-4 rounded mb-2"></div>
+                  <div className="bg-gray-200 h-3 rounded w-2/3"></div>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </div>
@@ -80,9 +99,24 @@ export default function WishlistPage() {
       <Header />
 
       <main className="container py-8">
-        <div className="flex items-center space-x-3 mb-8">
-          <Heart className="w-8 h-8 text-red-500" />
-          <h1 className="text-3xl font-bold text-gray-900">My Wishlist</h1>
+        <div className="flex items-center justify-between mb-8">
+          <div className="flex items-center space-x-3">
+            <Heart className="w-8 h-8 text-red-500 fill-red-500" />
+            <div>
+              <h1 className="text-3xl font-bold text-gray-900">My Wishlist</h1>
+              <p className="text-sm text-gray-600 mt-1">{wishlistProducts.length} item{wishlistProducts.length !== 1 ? 's' : ''}</p>
+            </div>
+          </div>
+          {wishlistProducts.length > 0 && (
+            <Button
+              onClick={handleClearWishlist}
+              variant="outline"
+              className="text-red-600 border-red-200 hover:bg-red-50"
+            >
+              <Trash2 className="w-4 h-4 mr-2" />
+              Clear All
+            </Button>
+          )}
         </div>
 
         {wishlistProducts.length === 0 ? (
@@ -107,14 +141,9 @@ export default function WishlistPage() {
             </div>
 
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-              {wishlistProducts.map((product) => (
-                <div key={product.id} className="relative">
-                  <ProductCard product={product} />
-                  <button className="absolute top-2 right-2 p-2 bg-white rounded-full shadow-sm hover:shadow-md transition-shadow">
-                    <Heart className="w-4 h-4 text-red-500 fill-current" />
-                  </button>
-                </div>
-              ))}
+             {wishlistProducts.map((product) => (
+  <ProductCard key={product.id} product={product} />
+))}
             </div>
           </>
         )}

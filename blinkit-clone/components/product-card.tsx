@@ -9,6 +9,7 @@ import type { Product } from "@/types"
 import { useCart } from "@/contexts/cart-context"
 import { useAuth } from "@/contexts/auth-context"
 import { Button } from "@/components/ui/button"
+import { WishlistButton } from "@/components/wishlist-button"
 import { getFirstParagraph, truncateText } from "@/lib/text-utils"
 
 interface ProductCardProps {
@@ -54,6 +55,10 @@ export function ProductCard({ product }: ProductCardProps) {
               {product.discountPercent}% OFF
             </div>
           )}
+          {/* Wishlist Button */}
+          <div className="absolute top-1 right-1">
+            <WishlistButton productId={product.id} size="sm" className="bg-white rounded-full p-1.5 shadow-md hover:shadow-lg" />
+          </div>
         </div>
 
         {/* Product Info */}
