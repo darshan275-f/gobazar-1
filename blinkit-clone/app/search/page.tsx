@@ -5,15 +5,18 @@ import { useSearchParams, useRouter } from "next/navigation"
 import { Header } from "@/components/header"
 import { ProductCard } from "@/components/product-card"
 import { Button } from "@/components/ui/button"
-import { Loader2, Package, Search } from "lucide-react"
+import { Loader2, Package, Search, X } from "lucide-react"
 import type { Product } from "@/types"
 
 interface SearchFilters {
   query: string
   categoryId: string
-  minPrice: string
-  maxPrice: string
   sortBy: string
+}
+
+interface ActiveFilters {
+  priceRanges: string[] // "under50", "50to100", "above100"
+  brands: string[]
 }
 
 /**
@@ -28,18 +31,11 @@ function filterProductsBySearch(products: Product[], searchQuery: string): Produ
   const query = searchQuery.toLowerCase().trim()
 
   return products.filter((product) => {
-    // Search in product name
     const nameMatch = product.name.toLowerCase().includes(query)
-
-    // Search in brand
     const brandMatch = product.brand.toLowerCase().includes(query)
-
-    // Search in tags if available
     const tagsMatch = product.tags?.some((tag) =>
       tag.toLowerCase().includes(query)
     )
-
-    // Search in unit (for things like "500g", "1L", etc.)
     const unitMatch = product.unit.toLowerCase().includes(query)
 
     return nameMatch || brandMatch || tagsMatch || unitMatch
@@ -47,20 +43,43 @@ function filterProductsBySearch(products: Product[], searchQuery: string): Produ
 }
 
 /**
- * Filter products by price range
+ * Filter products by price ranges
+ * priceRanges: array of "under50", "50to100", "above100"
  */
-function filterProductsByPrice(
+function filterProductsByPriceRanges(
   products: Product[],
-  minPrice: string,
-  maxPrice: string
+  priceRanges: string[]
 ): Product[] {
-  const min = minPrice ? parseFloat(minPrice) : 0
-  const max = maxPrice ? parseFloat(maxPrice) : Infinity
+  if (!priceRanges.length) {
+    return products
+  }
 
   return products.filter((product) => {
-    const price = product.price || 0
-    return price >= min && price <= max
+    const price = product.price ?? 0
+
+    return priceRanges.some((range) => {
+      if (range === "under50") return price < 50
+      if (range === "50to100") return price >= 50 && price <= 100
+      if (range === "above100") return price > 100
+      return false
+    })
   })
+}
+
+/**
+ * Filter products by selected brands
+ */
+function filterProductsByBrands(
+  products: Product[],
+  brands: string[]
+): Product[] {
+  if (!brands.length) {
+    return products
+  }
+
+  return products.filter((product) =>
+    brands.includes(product.brand.toLowerCase())
+  )
 }
 
 /**
@@ -100,14 +119,22 @@ export default function SearchPage() {
   const [loading, setLoading] = useState(true)
   const [searchInput, setSearchInput] = useState(query)
   const [displayedProducts, setDisplayedProducts] = useState<Product[]>([])
+  const [selectedPriceRanges, setSelectedPriceRanges] = useState<string[]>([])
+  const [selectedBrands, setSelectedBrands] = useState<string[]>([])
+  const [showFilters, setShowFilters] = useState(true)
 
   const [filters, setFilters] = useState<SearchFilters>({
     query,
     categoryId: "",
-    minPrice: "",
-    maxPrice: "",
     sortBy: "relevance",
   })
+
+  // Extract unique brands from all products
+  const uniqueBrands = useMemo(() => {
+    if (!allProducts.length) return []
+    const brands = [...new Set(allProducts.map((p) => p.brand.toLowerCase()))].sort()
+    return brands
+  }, [allProducts])
 
   // Fetch all products on mount
   useEffect(() => {
@@ -148,17 +175,23 @@ export default function SearchPage() {
       `🔍 After search filter for "${filters.query}": ${filtered.length} products`
     )
 
-    // Step 2: Filter by price range
-    filtered = filterProductsByPrice(filtered, filters.minPrice, filters.maxPrice)
+    // Step 2: Filter by price ranges
+    filtered = filterProductsByPriceRanges(filtered, selectedPriceRanges)
     console.log(
-      `💰 After price filter ($${filters.minPrice}-$${filters.maxPrice}): ${filtered.length} products`
+      `💰 After price filter [${selectedPriceRanges.join(", ") || "none"}]: ${filtered.length} products`
     )
 
-    // Step 3: Sort
+    // Step 3: Filter by brands
+    filtered = filterProductsByBrands(filtered, selectedBrands)
+    console.log(
+      `🏷️  After brand filter [${selectedBrands.join(", ") || "none"}]: ${filtered.length} products`
+    )
+
+    // Step 4: Sort
     filtered = sortProducts(filtered, filters.sortBy)
 
     setDisplayedProducts(filtered)
-  }, [filters, allProducts])
+  }, [filters, allProducts, selectedPriceRanges, selectedBrands])
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault()
@@ -184,21 +217,25 @@ export default function SearchPage() {
     }))
   }
 
-  const handlePriceFilter = (minPrice: string, maxPrice: string) => {
-    setFilters((prev) => ({
-      ...prev,
-      minPrice,
-      maxPrice,
-    }))
+  const handlePriceRangeChange = (range: string) => {
+    setSelectedPriceRanges((prev) =>
+      prev.includes(range) ? prev.filter((r) => r !== range) : [...prev, range]
+    )
+  }
+
+  const handleBrandChange = (brand: string) => {
+    setSelectedBrands((prev) =>
+      prev.includes(brand) ? prev.filter((b) => b !== brand) : [...prev, brand]
+    )
   }
 
   const clearFilters = () => {
     setSearchInput("")
+    setSelectedPriceRanges([])
+    setSelectedBrands([])
     setFilters({
       query: "",
       categoryId: "",
-      minPrice: "",
-      maxPrice: "",
       sortBy: "relevance",
     })
     router.push("/search")
@@ -218,6 +255,9 @@ export default function SearchPage() {
     )
   }
 
+  const hasActiveFilters =
+    filters.query || selectedPriceRanges.length > 0 || selectedBrands.length > 0
+
   return (
     <div className="min-h-screen bg-gray-50">
       <Header />
@@ -225,7 +265,21 @@ export default function SearchPage() {
       <main className="container py-8">
         {/* Search Bar */}
         <div className="mb-8">
-          <form onSubmit={handleSearch}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              const newQuery = searchInput.trim()
+              setFilters((prev) => ({
+                ...prev,
+                query: newQuery,
+              }))
+              if (newQuery) {
+                router.push(`/search?q=${encodeURIComponent(newQuery)}`)
+              } else {
+                router.push("/search")
+              }
+            }}
+          >
             <div className="flex gap-2">
               <div className="flex-1 relative">
                 <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
@@ -247,109 +301,185 @@ export default function SearchPage() {
           </form>
         </div>
 
-        {/* Results Header with Filters */}
-        <div className="mb-8">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h1 className="text-2xl font-bold text-gray-900">
-                {filters.query
-                  ? `Search Results for "${filters.query}"`
-                  : "All Products"}
-              </h1>
-              <p className="text-gray-600 mt-1">
-                {displayedProducts.length} {displayedProducts.length === 1 ? "product" : "products"} found
-              </p>
+        <div className="flex gap-8">
+          {/* Sidebar Filters */}
+          <aside className="w-64 flex-shrink-0">
+            <div className="bg-white rounded-lg p-6 sticky top-20 shadow-sm">
+              <div className="flex items-center justify-between mb-6">
+                <h2 className="text-lg font-bold text-gray-900">Filters</h2>
+                {hasActiveFilters && (
+                  <button
+                    onClick={clearFilters}
+                    className="text-xs text-red-600 hover:text-red-700 font-semibold"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+
+              {/* Price Range Filters */}
+              <div className="mb-6 pb-6 border-b border-gray-200">
+                <h3 className="font-semibold text-gray-900 mb-3 text-sm">
+                  Price Range
+                </h3>
+                <div className="space-y-2">
+                  {[
+                    { id: "under50", label: "Under ₹50", icon: "📍" },
+                    { id: "50to100", label: "₹50 - ₹100", icon: "📍" },
+                    {
+                      id: "above100",
+                      label: "Above ₹100",
+                      icon: "📍",
+                    },
+                  ].map(({ id, label }) => (
+                    <label
+                      key={id}
+                      className="flex items-center gap-3 cursor-pointer hover:bg-gray-50 p-2 rounded transition"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedPriceRanges.includes(id)}
+                        onChange={() => handlePriceRangeChange(id)}
+                        className="w-4 h-4 text-green-600 rounded focus:ring-2 focus:ring-green-500"
+                      />
+                      <span className="text-sm text-gray-700">{label}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              {/* Brand Filters */}
+              <div>
+                <h3 className="font-semibold text-gray-900 mb-3 text-sm">
+                  Brand ({selectedBrands.length})
+                </h3>
+                <div className="space-y-2 max-h-64 overflow-y-auto">
+                  {uniqueBrands.map((brand) => (
+                    <label
+                      key={brand}
+                      className="flex items-center gap-3 cursor-pointer hover:bg-gray-50 p-2 rounded transition"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedBrands.includes(brand)}
+                        onChange={() => handleBrandChange(brand)}
+                        className="w-4 h-4 text-green-600 rounded focus:ring-2 focus:ring-green-500"
+                      />
+                      <span className="text-sm text-gray-700 capitalize">
+                        {brand}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </div>
             </div>
-            {(filters.query || filters.minPrice || filters.maxPrice) && (
-              <Button
-                onClick={clearFilters}
-                variant="outline"
-                className="text-red-600 border-red-200 hover:bg-red-50"
-              >
-                Clear Filters
-              </Button>
-            )}
-          </div>
+          </aside>
 
-          {/* Sort Controls */}
-          <div className="flex flex-wrap gap-2">
-            <select
-              value={filters.sortBy}
-              onChange={(e) => handleSortChange(e.target.value)}
-              className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
-            >
-              <option value="relevance">Most Relevant</option>
-              <option value="price-asc">Price: Low to High</option>
-              <option value="price-desc">Price: High to Low</option>
-              <option value="rating">Highest Rated</option>
-              <option value="newest">Newest</option>
-            </select>
+          {/* Main Content */}
+          <div className="flex-1">
+            {/* Results Header with Sort */}
+            <div className="mb-6">
+              <div className="flex items-center justify-between mb-4">
+                <div>
+                  <h1 className="text-2xl font-bold text-gray-900">
+                    {filters.query
+                      ? `Search Results for "${filters.query}"`
+                      : "All Products"}
+                  </h1>
+                  <p className="text-gray-600 mt-1">
+                    {displayedProducts.length}{" "}
+                    {displayedProducts.length === 1 ? "product" : "products"} found
+                  </p>
+                </div>
+              </div>
 
-            {/* Price Range Filter */}
-            <div className="flex gap-1 items-center">
-              <input
-                type="number"
-                placeholder="Min Price"
-                value={filters.minPrice}
-                onChange={(e) =>
-                  handlePriceFilter(e.target.value, filters.maxPrice)
-                }
-                className="w-24 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
-              />
-              <span className="text-gray-500">-</span>
-              <input
-                type="number"
-                placeholder="Max Price"
-                value={filters.maxPrice}
-                onChange={(e) =>
-                  handlePriceFilter(filters.minPrice, e.target.value)
-                }
-                className="w-24 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Products Grid */}
-        {displayedProducts.length > 0 ? (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-            {displayedProducts.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
-          </div>
-        ) : (
-          <div className="text-center py-16">
-            <Package className="w-24 h-24 text-gray-300 mx-auto mb-6" />
-            <h2 className="text-2xl font-semibold text-gray-900 mb-4">
-              No products found
-            </h2>
-            <p className="text-gray-600 mb-8 max-w-md mx-auto">
-              {filters.query
-                ? `No products match your search for "${filters.query}". Try adjusting your search terms or filters.`
-                : "No products available at the moment."}
-            </p>
-            <div className="flex items-center justify-center gap-4">
-              <Button
-                onClick={clearFilters}
-                className="bg-green-600 hover:bg-green-700"
-              >
-                Browse All Products
-              </Button>
-              {filters.query && (
-                <Button
-                  onClick={() => {
-                    setSearchInput("")
-                    setFilters((prev) => ({ ...prev, query: "" }))
-                    router.push("/search")
-                  }}
-                  variant="outline"
+              {/* Sort Controls */}
+              <div className="flex gap-2">
+                <select
+                  value={filters.sortBy}
+                  onChange={(e) => handleSortChange(e.target.value)}
+                  className="px-4 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500 bg-white"
                 >
-                  Clear Search
-                </Button>
+                  <option value="relevance">Most Relevant</option>
+                  <option value="price-asc">Price: Low to High</option>
+                  <option value="price-desc">Price: High to Low</option>
+                  <option value="rating">Highest Rated</option>
+                  <option value="newest">Newest</option>
+                </select>
+              </div>
+
+              {/* Active Filters Display */}
+              {hasActiveFilters && (
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {selectedPriceRanges.map((range) => {
+                    const labels: { [key: string]: string } = {
+                      under50: "Under ₹50",
+                      "50to100": "₹50 - ₹100",
+                      above100: "Above ₹100",
+                    }
+                    return (
+                      <div
+                        key={range}
+                        className="inline-flex items-center gap-1 bg-green-100 text-green-800 px-3 py-1 rounded-full text-xs font-medium"
+                      >
+                        {labels[range]}
+                        <button
+                          onClick={() => handlePriceRangeChange(range)}
+                          className="ml-1 hover:text-green-900"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    )
+                  })}
+                  {selectedBrands.map((brand) => (
+                    <div
+                      key={brand}
+                      className="inline-flex items-center gap-1 bg-blue-100 text-blue-800 px-3 py-1 rounded-full text-xs font-medium capitalize"
+                    >
+                      {brand}
+                      <button
+                        onClick={() => handleBrandChange(brand)}
+                        className="ml-1 hover:text-blue-900"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
+
+            {/* Products Grid */}
+            {displayedProducts.length > 0 ? (
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                {displayedProducts.map((product) => (
+                  <ProductCard key={product.id} product={product} />
+                ))}
+              </div>
+            ) : (
+              <div className="text-center py-16 bg-white rounded-lg">
+                <Package className="w-24 h-24 text-gray-300 mx-auto mb-6" />
+                <h2 className="text-2xl font-semibold text-gray-900 mb-4">
+                  No products found
+                </h2>
+                <p className="text-gray-600 mb-8 max-w-md mx-auto">
+                  {filters.query
+                    ? `No products match your search for "${filters.query}". Try adjusting your search terms or filters.`
+                    : selectedPriceRanges.length > 0 || selectedBrands.length > 0
+                      ? "No products match your selected filters. Try adjusting your criteria."
+                      : "No products available at the moment."}
+                </p>
+                <Button
+                  onClick={clearFilters}
+                  className="bg-green-600 hover:bg-green-700"
+                >
+                  Browse All Products
+                </Button>
+              </div>
+            )}
           </div>
-        )}
+        </div>
       </main>
     </div>
   )

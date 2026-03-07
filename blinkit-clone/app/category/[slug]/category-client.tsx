@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useMemo } from "react"
 import { useParams, useSearchParams, useRouter } from "next/navigation"
 import Link from "next/link"
 import Image from "next/image"
@@ -8,8 +8,72 @@ import { Header } from "@/components/header"
 import { ProductCard } from "@/components/product-card"
 import { Footer } from "@/components/footer"
 import { Button } from "@/components/ui/button"
-import { ChevronRight, Filter, SlidersHorizontal, Loader2 } from "lucide-react"
+import { ChevronRight, Filter, SlidersHorizontal, Loader2, X } from "lucide-react"
 import type { Category, SubCategory, Product } from "@/types"
+
+/**
+ * Filter products by price ranges
+ */
+function filterProductsByPriceRanges(
+  products: Product[],
+  priceRanges: string[]
+): Product[] {
+  if (!priceRanges.length) return products
+
+  return products.filter((product) => {
+    const price = Number(product.price) || 0
+
+    return priceRanges.some((range) => {
+      if (range === "under50") return price < 50
+      if (range === "50to100") return price >= 50 && price <= 100
+      if (range === "above100") return price > 100
+      return false
+    })
+  })
+}
+
+/**
+ * Filter products by selected brands
+ */
+function filterProductsByBrands(
+  products: Product[],
+  brands: string[]
+): Product[] {
+  if (!brands.length) {
+    return products
+  }
+
+  return products.filter((product) =>
+    brands.includes(product.brand.toLowerCase())
+  )
+}
+
+/**
+ * Sort products
+ */
+function sortProducts(
+  products: Product[],
+  sortBy: string
+): Product[] {
+  const sorted = [...products]
+
+  switch (sortBy) {
+   case "price-low":
+  return sorted.sort(
+    (a, b) => (Number(a.price) || 0) - (Number(b.price) || 0)
+  )
+
+case "price-high":
+  return sorted.sort(
+    (a, b) => (Number(b.price) || 0) - (Number(a.price) || 0)
+  )
+    case "rating":
+      return sorted.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0))
+    case "popularity":
+    default:
+      return sorted
+  }
+}
 
 export default function CategoryClient({ category: initialCategory }: { category: Category | null }) {
     const params = useParams()
@@ -23,11 +87,42 @@ export default function CategoryClient({ category: initialCategory }: { category
     const [sortBy, setSortBy] = useState("popularity")
     const [showFilters, setShowFilters] = useState(false)
     const [activeSubcategory, setActiveSubcategory] = useState<string>("")
+    const [selectedPriceRanges, setSelectedPriceRanges] = useState<string[]>([])
+    const [selectedBrands, setSelectedBrands] = useState<string[]>([])
 
     // Pagination state
     const [page, setPage] = useState(1)
     const [hasMore, setHasMore] = useState(true)
     const LIMIT = 20
+
+    // Extract unique brands from all products
+    const uniqueBrands = useMemo(() => {
+      if (!products.length) return []
+      const brands = [...new Set(products.map((p) => p.brand.toLowerCase()))].sort()
+      return brands
+    }, [products])
+
+    // Apply filters to products
+    const filteredProducts = useMemo(() => {
+      let filtered = [...products]
+
+      // Apply price range filters
+      filtered = filterProductsByPriceRanges(filtered, selectedPriceRanges)
+      console.log(
+        `💰 After price filter [${selectedPriceRanges.join(", ") || "none"}]: ${filtered.length} products`
+      )
+
+      // Apply brand filters
+      filtered = filterProductsByBrands(filtered, selectedBrands)
+      console.log(
+        `🏷️ After brand filter [${selectedBrands.join(", ") || "none"}]: ${filtered.length} products`
+      )
+
+      // Apply sorting
+      filtered = sortProducts(filtered, sortBy)
+
+      return filtered
+    }, [products, selectedPriceRanges, selectedBrands, sortBy])
 
     // Fetch category and subcategories initially
     useEffect(() => {
@@ -91,7 +186,7 @@ export default function CategoryClient({ category: initialCategory }: { category
 
             queryParams.append('page', isLoadMore ? (page + 1).toString() : '1')
             queryParams.append('limit', LIMIT.toString())
-            queryParams.append('sortBy', sortBy)
+            // NOTE: sortBy is NOT sent to API - sorting done on frontend
 
             const response = await fetch(`/api/products?${queryParams.toString()}`)
             const data = await response.json()
@@ -112,14 +207,14 @@ export default function CategoryClient({ category: initialCategory }: { category
             setLoading(false)
             setLoadingMore(false)
         }
-    }, [category, activeSubcategory, subcategories, sortBy, page])
+    }, [category, activeSubcategory, subcategories, page])
 
-    // Trigger fetch when dependencies change (excluding page, which is handled by load more)
+    // Trigger fetch when category or subcategory changes (NOT on sortBy change)
     useEffect(() => {
         if (category) {
             fetchProducts(false)
         }
-    }, [category, activeSubcategory, sortBy])
+    }, [category, activeSubcategory])
 
     // Handle subcategory change from URL
     useEffect(() => {
@@ -143,6 +238,25 @@ export default function CategoryClient({ category: initialCategory }: { category
             router.push(`/category/${params.slug}`)
         }
     }
+
+    const handlePriceRangeChange = (range: string) => {
+      setSelectedPriceRanges((prev) =>
+        prev.includes(range) ? prev.filter((r) => r !== range) : [...prev, range]
+      )
+    }
+
+    const handleBrandChange = (brand: string) => {
+      setSelectedBrands((prev) =>
+        prev.includes(brand) ? prev.filter((b) => b !== brand) : [...prev, brand]
+      )
+    }
+
+    const clearFilters = () => {
+      setSelectedPriceRanges([])
+      setSelectedBrands([])
+    }
+
+    const hasActiveFilters = selectedPriceRanges.length > 0 || selectedBrands.length > 0
 
     const handleLoadMore = () => {
         if (!loadingMore && hasMore) {
@@ -302,26 +416,22 @@ export default function CategoryClient({ category: initialCategory }: { category
                                 {activeSubcategoryData ? activeSubcategoryData.name : category?.name}
                             </h1>
                             <p className="text-gray-600">
-                                {products.length} products shown {hasMore && '(more available)'}
+                                {filteredProducts.length} {filteredProducts.length === 1 ? "product" : "products"} found {products.length > filteredProducts.length && `(${products.length} total)`}
                             </p>
                         </div>
 
                         {/* Sort and Filter Bar */}
                         <div className="flex items-center justify-between mb-6 bg-white rounded-lg border p-4">
                             <div className="flex items-center space-x-4">
-                                <Button variant="outline" size="sm" onClick={() => setShowFilters(!showFilters)}>
+                                <Button 
+                                  variant="outline" 
+                                  size="sm" 
+                                  onClick={() => setShowFilters(!showFilters)}
+                                
+                                >
                                     <Filter className="w-4 h-4 mr-2" />
                                     Filters
                                 </Button>
-                                <div className="hidden md:flex items-center space-x-2">
-                                    <Button variant="outline" size="sm">
-                                        <SlidersHorizontal className="w-4 h-4 mr-2" />
-                                        Price
-                                    </Button>
-                                    <Button variant="outline" size="sm">
-                                        Brand
-                                    </Button>
-                                </div>
                             </div>
 
                             <div className="flex items-center space-x-2">
@@ -340,37 +450,112 @@ export default function CategoryClient({ category: initialCategory }: { category
                             </div>
                         </div>
 
+                        {/* Active Filters Display */}
+                        {hasActiveFilters && (
+                          <div className="mb-4 flex flex-wrap gap-2">
+                            {selectedPriceRanges.map((range) => {
+                              const labels: { [key: string]: string } = {
+                                under50: "Under ₹50",
+                                "50to100": "₹50 - ₹100",
+                                above100: "Above ₹100",
+                              }
+                              return (
+                                <div
+                                  key={range}
+                                  className="inline-flex items-center gap-1 bg-green-100 text-green-800 px-3 py-1 rounded-full text-xs font-medium"
+                                >
+                                  {labels[range]}
+                                  <button
+                                    onClick={() => handlePriceRangeChange(range)}
+                                    className="ml-1 hover:text-green-900"
+                                  >
+                                    <X className="w-3 h-3" />
+                                  </button>
+                                </div>
+                              )
+                            })}
+                            {selectedBrands.map((brand) => (
+                              <div
+                                key={brand}
+                                className="inline-flex items-center gap-1 bg-blue-100 text-blue-800 px-3 py-1 rounded-full text-xs font-medium capitalize"
+                              >
+                                {brand}
+                                <button
+                                  onClick={() => handleBrandChange(brand)}
+                                  className="ml-1 hover:text-blue-900"
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
                         {/* Mobile Filters */}
                         {showFilters && (
                             <div className="bg-white rounded-lg border p-4 mb-6">
-                                <h3 className="font-medium mb-4">Filters</h3>
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                    <div>
-                                        <h4 className="font-medium text-sm mb-2">Price Range</h4>
-                                        <div className="space-y-2">
-                                            <label className="flex items-center">
-                                                <input type="checkbox" className="mr-2" />
-                                                <span className="text-sm">Under ₹50</span>
-                                            </label>
-                                            <label className="flex items-center">
-                                                <input type="checkbox" className="mr-2" />
-                                                <span className="text-sm">₹50 - ₹100</span>
-                                            </label>
-                                            <label className="flex items-center">
-                                                <input type="checkbox" className="mr-2" />
-                                                <span className="text-sm">Above ₹100</span>
-                                            </label>
-                                        </div>
-                                    </div>
+                                <div className="flex items-center justify-between mb-4">
+                                  <h3 className="font-medium">Filters</h3>
+                                  {hasActiveFilters && (
+                                    <button
+                                      onClick={clearFilters}
+                                      className="text-xs text-red-600 hover:text-red-700 font-semibold"
+                                    >
+                                      Clear
+                                    </button>
+                                  )}
+                                </div>
+                                
+                                {/* Price Range Filters */}
+                                <div className="mb-6 pb-6 border-b">
+                                  <h4 className="font-medium text-sm mb-3">Price Range</h4>
+                                  <div className="space-y-2">
+                                    {[
+                                      { id: "under50", label: "Under ₹50" },
+                                      { id: "50to100", label: "₹50 - ₹100" },
+                                      { id: "above100", label: "Above ₹100" },
+                                    ].map(({ id, label }) => (
+                                      <label key={id} className="flex items-center gap-3 cursor-pointer hover:bg-gray-50 p-2 rounded transition">
+                                        <input
+                                          type="checkbox"
+                                          checked={selectedPriceRanges.includes(id)}
+                                          onChange={() => handlePriceRangeChange(id)}
+                                          className="w-4 h-4 text-green-600 rounded focus:ring-2 focus:ring-green-500"
+                                        />
+                                        <span className="text-sm text-gray-700">{label}</span>
+                                      </label>
+                                    ))}
+                                  </div>
+                                </div>
+
+                                {/* Brand Filters */}
+                                <div>
+                                  <h4 className="font-medium text-sm mb-3">Brand ({selectedBrands.length})</h4>
+                                  <div className="space-y-2 max-h-48 overflow-y-auto">
+                                    {uniqueBrands.map((brand) => (
+                                      <label
+                                        key={brand}
+                                        className="flex items-center gap-3 cursor-pointer hover:bg-gray-50 p-2 rounded transition"
+                                      >
+                                        <input
+                                          type="checkbox"
+                                          checked={selectedBrands.includes(brand)}
+                                          onChange={() => handleBrandChange(brand)}
+                                          className="w-4 h-4 text-green-600 rounded focus:ring-2 focus:ring-green-500"
+                                        />
+                                        <span className="text-sm text-gray-700 capitalize">{brand}</span>
+                                      </label>
+                                    ))}
+                                  </div>
                                 </div>
                             </div>
                         )}
 
                         {/* Products Grid */}
-                        {products.length > 0 ? (
+                        {filteredProducts.length > 0 ? (
                             <div className="space-y-8">
                                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                                    {products.map((product) => (
+                                    {filteredProducts.map((product) => (
                                         <ProductCard key={product.id} product={product} />
                                     ))}
                                 </div>
@@ -399,7 +584,19 @@ export default function CategoryClient({ category: initialCategory }: { category
                         ) : (
                             <div className="text-center py-12">
                                 <h3 className="text-xl font-medium text-gray-900 mb-2">No products found</h3>
-                                <p className="text-gray-600">Try selecting a different subcategory or adjusting your filters.</p>
+                                <p className="text-gray-600">
+                                  {hasActiveFilters
+                                    ? "No products match your selected filters. Try adjusting your criteria."
+                                    : "Try selecting a different subcategory or adjusting your filters."}
+                                </p>
+                                {hasActiveFilters && (
+                                  <Button
+                                    onClick={clearFilters}
+                                    className="mt-4 bg-green-600 hover:bg-green-700"
+                                  >
+                                    Clear Filters
+                                  </Button>
+                                )}
                             </div>
                         )}
 
