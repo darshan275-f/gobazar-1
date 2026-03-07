@@ -270,11 +270,53 @@ class AuthService {
 
   async updateProfile(userId: string, updateData: { name?: string; phone?: string }): Promise<{ success: boolean; user?: any; message: string }> {
     try {
-      // Check if phone number is already taken by another user
+      // Validate input data
+      if (!updateData.name && !updateData.phone) {
+        return {
+          success: false,
+          message: 'Please provide name or phone number to update',
+        };
+      }
+
+      // Validate name if provided
+      if (updateData.name) {
+        const trimmedName = updateData.name.trim();
+        if (!trimmedName) {
+          return {
+            success: false,
+            message: 'Full name cannot be empty',
+          };
+        }
+        if (trimmedName.length < 2) {
+          return {
+            success: false,
+            message: 'Full name must be at least 2 characters',
+          };
+        }
+        if (trimmedName.length > 50) {
+          return {
+            success: false,
+            message: 'Full name cannot exceed 50 characters',
+          };
+        }
+        updateData.name = trimmedName;
+      }
+
+      // Validate phone if provided
       if (updateData.phone) {
+        const phoneDigits = updateData.phone.replace(/\D/g, '');
+        if (phoneDigits.length !== 10) {
+          return {
+            success: false,
+            message: 'Phone number must be exactly 10 digits',
+          };
+        }
+        updateData.phone = phoneDigits;
+
+        // Check if phone number is already taken by another user
         const existingUser = await prisma.user.findFirst({
           where: {
-            phone: updateData.phone,
+            phone: phoneDigits,
             NOT: { id: userId },
           },
         });
@@ -282,16 +324,19 @@ class AuthService {
         if (existingUser) {
           return {
             success: false,
-            message: 'Phone number already registered',
+            message: 'This phone number is already registered with another account',
           };
         }
       }
 
+      // Update the user profile
       const updatedUser = await prisma.user.update({
         where: { id: userId },
         data: updateData,
         include: { addresses: true },
       });
+
+      console.log(`✅ Profile updated for user ${userId}:`, { name: updateData.name, phone: updateData.phone });
 
       return {
         success: true,
@@ -309,7 +354,7 @@ class AuthService {
       console.error('Error updating profile:', error);
       return {
         success: false,
-        message: 'Failed to update profile',
+        message: 'Failed to update profile. Please try again.',
       };
     }
   }

@@ -60,11 +60,18 @@ class AuthController {
     const userId = req.user!.userId;
     const { name, phone } = req.body;
 
-    const result = await authService.updateProfile(userId, { name, phone });
+    // Extract and clean the data
+    const updateData: { name?: string; phone?: string } = {};
+    if (name !== undefined) updateData.name = name;
+    if (phone !== undefined) updateData.phone = phone;
+
+    const result = await authService.updateProfile(userId, updateData);
 
     if (result.success) {
+      console.log(`✅ [Auth Controller] Profile updated successfully for user ${userId}`);
       return ResponseUtil.success(res, result.user, result.message);
     } else {
+      console.warn(`⚠️ [Auth Controller] Profile update failed for user ${userId}:`, result.message);
       return ResponseUtil.error(res, result.message, 400);
     }
   });

@@ -50,15 +50,23 @@ export async function PUT(request: Request) {
       body: JSON.stringify(body),
     })
 
+    const data = await response.json()
+
     if (!response.ok) {
-      const errorData = await response.json()
-      return NextResponse.json(errorData, { status: response.status })
+      console.error('Profile update error:', data)
+      return NextResponse.json(
+        { error: data.message || data.error || 'Failed to update profile' },
+        { status: response.status }
+      )
     }
 
-    const data = await response.json()
+    console.log('✅ Profile updated successfully')
     return NextResponse.json(data)
   } catch (error) {
     console.error('Error updating profile:', error)
-    return NextResponse.json({ error: 'Failed to update profile' }, { status: 500 })
+    return NextResponse.json(
+      { error: 'Failed to update profile. Please try again.' },
+      { status: 500 }
+    )
   }
 }

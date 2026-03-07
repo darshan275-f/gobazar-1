@@ -332,7 +332,7 @@ export default async function HomePage() {
 
                 <div className="text-center mt-8">
                   <Link
-                    href="/categories"
+                    href="/"
                     className="inline-flex items-center bg-white text-green-600 hover:bg-green-50 font-semibold px-8 py-4 rounded-lg transition-colors"
                   >
                     Start Shopping Now

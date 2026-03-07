@@ -18,6 +18,7 @@ interface AuthUser {
 
 interface AuthContextType {
   user: AuthUser | null
+  setUser: (user: AuthUser | null) => void
   sendOTP: (email: string) => Promise<{ success: boolean; message: string }>
   verifyOTP: (email: string, code: string) => Promise<{
     success: boolean;
@@ -301,6 +302,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     <AuthContext.Provider
       value={{
         user,
+        setUser,
         sendOTP,
         verifyOTP,
         register,
