@@ -52,22 +52,37 @@ class LocationController {
         }
       );
 
-      const locations = response.data.map((item: any) => ({
-        id: item.place_id?.toString(),
-        displayName: item.display_name,
-        address: {
-          road: item.address?.road || '',
-          suburb: item.address?.suburb || '',
-          city: item.address?.city || item.address?.town || item.address?.village || '',
-          state: item.address?.state || '',
-          postcode: item.address?.postcode || '',
-          country: item.address?.country || '',
-        },
-        coordinates: {
-          latitude: parseFloat(item.lat),
-          longitude: parseFloat(item.lon),
-        },
-      }));
+      const locations = response.data.map((item: any) => {
+        const addr = item.address || {};
+
+        // Prefer more specific locality fields in order of typical OSM usage
+        const city =
+          addr.city ||
+          addr.town ||
+          addr.village ||
+          addr.municipality ||
+          addr.locality ||
+          addr.county ||
+          addr.state_district ||
+          '';
+
+        return {
+          id: item.place_id?.toString(),
+          displayName: item.display_name,
+          address: {
+            road: addr.road || '',
+            suburb: addr.suburb || '',
+            city,
+            state: addr.state || '',
+            postcode: addr.postcode || '',
+            country: addr.country || '',
+          },
+          coordinates: {
+            latitude: parseFloat(item.lat),
+            longitude: parseFloat(item.lon),
+          },
+        };
+      });
 
       return res.json({
         success: true,
@@ -109,16 +124,28 @@ class LocationController {
 
       const { address, place_id } = response.data;
       
+      const addr = address || {};
+
+      const city =
+        addr.city ||
+        addr.town ||
+        addr.village ||
+        addr.municipality ||
+        addr.locality ||
+        addr.county ||
+        addr.state_district ||
+        '';
+
       const locationData: LocationData = {
         id: place_id?.toString(),
         displayName: response.data.display_name,
         address: {
-          road: address?.road || '',
-          suburb: address?.suburb || '',
-          city: address?.city || address?.town || address?.village || '',
-          state: address?.state || '',
-          postcode: address?.postcode || '',
-          country: address?.country || '',
+          road: addr.road || '',
+          suburb: addr.suburb || '',
+          city,
+          state: addr.state || '',
+          postcode: addr.postcode || '',
+          country: addr.country || '',
         },
         coordinates: {
           latitude: parseFloat(latitude as string),
