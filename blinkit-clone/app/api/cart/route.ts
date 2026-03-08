@@ -108,19 +108,75 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: 'Please login to update cart' }, { status: 401 })
     }
 
-    const body = await request.json()
+    const body = await request.json() as { productId: string; variantId?: string; quantity: number }
 
-    const response = await fetch(`${BACKEND_URL}/api/cart`, {
+    // 1) Fetch current cart from backend to locate the matching cart item ID
+    const listResponse = await fetch(`${BACKEND_URL}/api/cart`, {
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+    })
+
+    if (!listResponse.ok) {
+      const errorData = await listResponse.json().catch(() => ({}))
+      return NextResponse.json(
+        { error: 'Failed to load cart before update', details: errorData },
+        { status: listResponse.status },
+      )
+    }
+
+    const listData = await listResponse.json()
+    const cartItems: any[] = listData.data || listData || []
+
+    const targetItem = cartItems.find((item) =>
+      item.productId === body.productId &&
+      (body.variantId ? item.variantId === body.variantId : !item.variantId),
+    )
+
+    // If the cart item doesn't exist yet and quantity > 0, treat this as an "add" instead of failing
+    if ((!targetItem || !targetItem.id) && body.quantity > 0) {
+      const createResponse = await fetch(`${BACKEND_URL}/api/cart/add`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          productId: body.productId,
+          variantId: body.variantId,
+          quantity: body.quantity,
+        }),
+      })
+
+      if (!createResponse.ok) {
+        const errorData = await createResponse.json().catch(() => ({}))
+        return NextResponse.json(errorData, { status: createResponse.status })
+      }
+
+      const created = await createResponse.json()
+      return NextResponse.json(created)
+    }
+
+    // If quantity is 0 and item not found, nothing to update – return success
+    if (!targetItem || !targetItem.id) {
+      return NextResponse.json({ success: true })
+    }
+
+    const cartItemId = targetItem.id as string
+
+    // 2) Call backend update endpoint with /api/cart/:cartItemId and only { quantity }
+    const response = await fetch(`${BACKEND_URL}/api/cart/${cartItemId}`, {
       method: 'PUT',
       headers: {
         'Authorization': `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ quantity: body.quantity }),
     })
 
     if (!response.ok) {
-      const errorData = await response.json()
+      const errorData = await response.json().catch(() => ({}))
       return NextResponse.json(errorData, { status: response.status })
     }
 
@@ -141,19 +197,52 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: 'Please login to remove items' }, { status: 401 })
     }
 
-    const body = await request.json()
+    const body = await request.json() as { productId: string; variantId?: string }
 
-    const response = await fetch(`${BACKEND_URL}/api/cart`, {
+    // 1) Fetch current cart from backend to locate the matching cart item ID
+    const listResponse = await fetch(`${BACKEND_URL}/api/cart`, {
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+    })
+
+    if (!listResponse.ok) {
+      const errorData = await listResponse.json().catch(() => ({}))
+      return NextResponse.json(
+        { error: 'Failed to load cart before remove', details: errorData },
+        { status: listResponse.status },
+      )
+    }
+
+    const listData = await listResponse.json()
+    const cartItems: any[] = listData.data || listData || []
+
+    const targetItem = cartItems.find((item) =>
+      item.productId === body.productId &&
+      (body.variantId ? item.variantId === body.variantId : !item.variantId),
+    )
+
+    if (!targetItem || !targetItem.id) {
+      return NextResponse.json(
+        { error: 'Cart item not found for removal' },
+        { status: 404 },
+      )
+    }
+
+    const cartItemId = targetItem.id as string
+
+    // 2) Call backend delete endpoint with /api/cart/:cartItemId
+    const response = await fetch(`${BACKEND_URL}/api/cart/${cartItemId}`, {
       method: 'DELETE',
       headers: {
         'Authorization': `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify(body),
     })
 
     if (!response.ok) {
-      const errorData = await response.json()
+      const errorData = await response.json().catch(() => ({}))
       return NextResponse.json(errorData, { status: response.status })
     }
 

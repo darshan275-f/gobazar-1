@@ -39,10 +39,19 @@ export default function OrdersPage() {
         }
         
         const result = await response.json()
-        const orders = result.data || result // Handle both paginated and direct response
-        
+        const ordersFromApi: Order[] = (result.data || result) as Order[] // Handle both paginated and direct response
+
+        // Only treat orders with confirmed payment as "placed"
+        const confirmedOrders = ordersFromApi.filter(
+          (order) =>
+            order.paymentStatus === undefined || order.paymentStatus === "PAID"
+        )
+
         setOrders(
-          orders.sort((a: Order, b: Order) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+          confirmedOrders.sort(
+            (a, b) =>
+              new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+          ),
         )
       } catch (error) {
         console.error("Failed to fetch orders:", error)

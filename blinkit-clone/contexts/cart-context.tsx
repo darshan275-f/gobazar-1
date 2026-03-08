@@ -275,13 +275,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }, [user, getToken])
 
   const updateQuantity = useCallback(async (productId: string, quantity: number, variantId?: string) => {
+    // Update local state immediately
     dispatch({ type: "UPDATE_QUANTITY", payload: { productId, variantId, quantity } })
     
-    // If user is logged in, also update backend
     const token = getToken()
+  
     if (user && token) {
       try {
-        await fetch('/api/cart', {
+        const response = await fetch('/api/cart', {
           method: 'PUT',
           headers: {
             'Authorization': `Bearer ${token}`,
@@ -289,11 +290,15 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           },
           body: JSON.stringify({ productId, variantId, quantity }),
         })
+  
+        // ⭐ ADD THIS LINE
+        await syncWithBackend()
+  
       } catch (error) {
-        console.error('Failed to update item quantity in backend cart:', error)
+        console.warn('Failed to update item quantity in backend cart:', error)
       }
     }
-  }, [user, getToken])
+  }, [user, getToken, syncWithBackend])
 
   const clearCart = useCallback(async () => {
     dispatch({ type: "CLEAR_CART" })

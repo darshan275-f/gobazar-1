@@ -74,6 +74,8 @@ export interface Address {
 }
 
 export interface CartItem {
+  // Optional because guest cart items are local-only until synced
+  id?: string
   productId: string
   quantity: number
   variantId?: string
@@ -84,6 +86,7 @@ export interface Order {
   userId: string
   items: OrderItem[]
   status: "RECEIVED" | "PACKING" | "ON_THE_WAY" | "DELIVERED" | "CANCELED"
+  paymentStatus?: "PENDING" | "PAID" | "FAILED" | "REFUNDED"
   total: number
   subtotal: number
   discount: number

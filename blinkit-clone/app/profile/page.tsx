@@ -3,9 +3,35 @@
 import { useState, useEffect } from "react"
 import { Header } from "@/components/header"
 import { Button } from "@/components/ui/button"
-import { User, MapPin, CreditCard, Bell, HelpCircle, LogOut, Edit, Package, ShoppingBag } from "lucide-react"
+import {
+  User,
+  MapPin,
+  CreditCard,
+  Bell,
+  HelpCircle,
+  LogOut,
+  Edit,
+  Package,
+  ShoppingBag,
+  Smartphone,
+  Wallet,
+  Building2,
+  Star,
+  Trash2
+} from "lucide-react"
 import { useAuth } from "@/contexts/auth-context"
 import Link from "next/link"
+
+type SavedPaymentMethodType = "PAYU" | "UPI" | "CARD" | "NETBANKING" | "WALLET" | "COD"
+
+interface SavedPaymentMethod {
+  id: string
+  type: SavedPaymentMethodType
+  label: string
+  details: string
+  isDefault?: boolean
+  createdAt: string
+}
 
 export default function ProfilePage() {
 
@@ -28,6 +54,22 @@ export default function ProfilePage() {
     phone: ""
   })
 
+  const [paymentMethods, setPaymentMethods] = useState<SavedPaymentMethod[]>([])
+  const [isEditingPayment, setIsEditingPayment] = useState(false)
+  const [editingPaymentId, setEditingPaymentId] = useState<string | null>(null)
+  const [paymentForm, setPaymentForm] = useState<{
+    type: SavedPaymentMethodType
+    label: string
+    details: string
+    isDefault: boolean
+  }>({
+    type: "PAYU",
+    label: "",
+    details: "",
+    isDefault: false
+  })
+  const [paymentFormError, setPaymentFormError] = useState<string | null>(null)
+
   useEffect(() => {
     if (!user) return
 
@@ -37,7 +79,37 @@ export default function ProfilePage() {
     })
 
     fetchUserStats()
+    loadPaymentMethods()
   }, [user])
+
+  const loadPaymentMethods = () => {
+    if (!user) return
+    try {
+      const storageKey = `paymentMethods_${user.id}`
+      const stored = typeof window !== "undefined" ? localStorage.getItem(storageKey) : null
+      if (!stored) return
+
+      const parsed = JSON.parse(stored)
+      if (Array.isArray(parsed)) {
+        setPaymentMethods(parsed)
+      }
+    } catch (error) {
+      console.error("Error loading payment methods:", error)
+    }
+  }
+
+  const persistPaymentMethods = (methods: SavedPaymentMethod[]) => {
+    if (!user) return
+    try {
+      const storageKey = `paymentMethods_${user.id}`
+      setPaymentMethods(methods)
+      if (typeof window !== "undefined") {
+        localStorage.setItem(storageKey, JSON.stringify(methods))
+      }
+    } catch (error) {
+      console.error("Error saving payment methods:", error)
+    }
+  }
 
   const fetchUserStats = async () => {
     try {
@@ -49,16 +121,22 @@ export default function ProfilePage() {
 
       if (ordersRes.ok) {
         const ordersData = await ordersRes.json()
-        const orders = ordersData.data || ordersData
+        const rawOrders = ordersData.data || ordersData
 
-        const totalSpent = orders.reduce(
+        // Only count orders that have confirmed payment
+        const confirmedOrders = (rawOrders as any[]).filter(
+          (order) =>
+            !order.paymentStatus || order.paymentStatus === "PAID"
+        )
+
+        const totalSpent = confirmedOrders.reduce(
           (sum: number, order: any) => sum + (order.total || 0),
           0
         )
 
         setUserStats((prev) => ({
           ...prev,
-          totalOrders: orders.length,
+          totalOrders: confirmedOrders.length,
           totalSpent
         }))
       }
@@ -138,6 +216,116 @@ export default function ProfilePage() {
     } finally {
       setIsLoading(false)
     }
+  }
+
+  const validatePaymentForm = () => {
+    if (!paymentForm.label.trim()) {
+      setPaymentFormError("Please give this payment method a name")
+      return false
+    }
+    if (paymentForm.type !== "COD" && !paymentForm.details.trim()) {
+      setPaymentFormError("Please enter payment details (e.g. UPI ID or card nickname)")
+      return false
+    }
+    setPaymentFormError(null)
+    return true
+  }
+
+  const resetPaymentForm = () => {
+    setPaymentForm({
+      type: "PAYU",
+      label: "",
+      details: "",
+      isDefault: false
+    })
+    setEditingPaymentId(null)
+    setIsEditingPayment(false)
+    setPaymentFormError(null)
+  }
+
+  const handleSavePaymentMethod = () => {
+    if (!user) return
+    if (!validatePaymentForm()) return
+
+    const id = editingPaymentId || (typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID()
+      : `pm_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`)
+
+    let updatedMethods: SavedPaymentMethod[]
+
+    if (editingPaymentId) {
+      updatedMethods = paymentMethods.map((method) =>
+        method.id === editingPaymentId
+          ? {
+            ...method,
+            type: paymentForm.type,
+            label: paymentForm.label.trim(),
+            details: paymentForm.type === "COD" ? "" : paymentForm.details.trim(),
+            isDefault: paymentForm.isDefault
+          }
+          : {
+            ...method,
+            isDefault: paymentForm.isDefault && method.id !== editingPaymentId ? false : method.isDefault
+          }
+      )
+    } else {
+      const newMethod: SavedPaymentMethod = {
+        id,
+        type: paymentForm.type,
+        label: paymentForm.label.trim(),
+        details: paymentForm.type === "COD" ? "" : paymentForm.details.trim(),
+        isDefault: paymentForm.isDefault || paymentMethods.length === 0,
+        createdAt: new Date().toISOString()
+      }
+
+      updatedMethods = paymentMethods.map((method) =>
+        paymentForm.isDefault ? { ...method, isDefault: false } : method
+      )
+      updatedMethods = [...updatedMethods, newMethod]
+    }
+
+    persistPaymentMethods(updatedMethods)
+    resetPaymentForm()
+  }
+
+  const handleEditPaymentMethod = (method: SavedPaymentMethod) => {
+    setEditingPaymentId(method.id)
+    setIsEditingPayment(true)
+    setPaymentForm({
+      type: method.type,
+      label: method.label,
+      details: method.details,
+      isDefault: !!method.isDefault
+    })
+    setPaymentFormError(null)
+  }
+
+  const handleRemovePaymentMethod = (id: string) => {
+    if (!confirm("Remove this payment method?")) return
+    const remaining = paymentMethods.filter((method) => method.id !== id)
+
+    if (remaining.length > 0 && !remaining.some((m) => m.isDefault)) {
+      remaining[0] = { ...remaining[0], isDefault: true }
+    }
+
+    persistPaymentMethods(remaining)
+  }
+
+  const handleSetDefaultPaymentMethod = (id: string) => {
+    const updated = paymentMethods.map((method) => ({
+      ...method,
+      isDefault: method.id === id
+    }))
+    persistPaymentMethods(updated)
+  }
+
+  const renderPaymentMethodIcon = (type: SavedPaymentMethodType) => {
+    if (type === "UPI") return <Smartphone className="w-4 h-4 text-green-600" />
+    if (type === "CARD") return <CreditCard className="w-4 h-4 text-indigo-600" />
+    if (type === "NETBANKING") return <Building2 className="w-4 h-4 text-blue-600" />
+    if (type === "WALLET") return <Wallet className="w-4 h-4 text-purple-600" />
+    if (type === "COD") return <Package className="w-4 h-4 text-gray-700" />
+    return <CreditCard className="w-4 h-4 text-green-600" />
   }
 
   if (!user) {
@@ -392,18 +580,229 @@ export default function ProfilePage() {
             {/* PAYMENTS */}
 
             {activeTab === "payments" && (
-              <div className="text-center py-8">
+              <div>
+                <div className="flex items-center justify-between mb-6">
+                  <div>
+                    <h2 className="text-xl font-semibold flex items-center gap-2">
+                      <CreditCard className="w-5 h-5 text-green-600" />
+                      Payment Methods
+                    </h2>
+                    <p className="text-sm text-gray-600">
+                      Save your preferred payment methods for faster checkout. We never store your card details on our servers.
+                    </p>
+                  </div>
+                  <Button
+                    className="bg-green-600 hover:bg-green-700"
+                    onClick={() => {
+                      resetPaymentForm()
+                      setIsEditingPayment(true)
+                    }}
+                  >
+                    Add Payment Method
+                  </Button>
+                </div>
 
-                <CreditCard className="w-16 h-16 text-gray-300 mx-auto mb-4" />
+                {paymentMethods.length === 0 && !isEditingPayment && (
+                  <div className="text-center py-12 border rounded-lg bg-gray-50">
+                    <CreditCard className="w-16 h-16 text-gray-300 mx-auto mb-4" />
+                    <h3 className="text-lg font-semibold mb-2">No payment methods saved</h3>
+                    <p className="text-gray-600 mb-4">
+                      Add a payment method to quickly complete your future orders.
+                    </p>
+                    <Button
+                      className="bg-green-600 hover:bg-green-700"
+                      onClick={() => {
+                        resetPaymentForm()
+                        setIsEditingPayment(true)
+                      }}
+                    >
+                      Add Payment Method
+                    </Button>
+                  </div>
+                )}
 
-                <p className="text-gray-600 mb-4">
-                  No payment methods saved yet
-                </p>
+                {paymentMethods.length > 0 && (
+                  <div className="space-y-4 mb-8">
+                    {paymentMethods.map((method) => (
+                      <div
+                        key={method.id}
+                        className="flex items-center justify-between border rounded-lg p-4 bg-gray-50"
+                      >
+                        <div className="flex items-center gap-3">
+                          <div className="flex items-center justify-center w-10 h-10 rounded-full bg-white border">
+                            {renderPaymentMethodIcon(method.type)}
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <h3 className="font-medium">
+                                {method.label}
+                              </h3>
+                              {method.isDefault && (
+                                <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-700">
+                                  <Star className="w-3 h-3" />
+                                  Default
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-sm text-gray-600">
+                              {method.type === "UPI" && "UPI ID: "}
+                              {method.type === "CARD" && "Card: "}
+                              {method.type === "NETBANKING" && "Netbanking: "}
+                              {method.type === "WALLET" && "Wallet: "}
+                              {method.type === "COD" && "Cash on Delivery"}
+                              {method.type !== "COD" && method.details ? method.details : ""}
+                            </p>
+                            <p className="text-xs text-gray-400 mt-1">
+                              Added on {new Date(method.createdAt).toLocaleDateString()}
+                            </p>
+                          </div>
+                        </div>
 
-                <Button className="bg-green-600 hover:bg-green-700">
-                  Add Payment Method
-                </Button>
+                        <div className="flex items-center gap-2">
+                          {!method.isDefault && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleSetDefaultPaymentMethod(method.id)}
+                            >
+                              Set as Default
+                            </Button>
+                          )}
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleEditPaymentMethod(method)}
+                          >
+                            Edit
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="icon"
+                            className="text-red-600 border-red-200 hover:bg-red-50"
+                            onClick={() => handleRemovePaymentMethod(method.id)}
+                            aria-label="Remove payment method"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
 
+                {isEditingPayment && (
+                  <div className="border rounded-lg p-4 bg-white">
+                    <h3 className="text-lg font-semibold mb-4">
+                      {editingPaymentId ? "Edit Payment Method" : "Add Payment Method"}
+                    </h3>
+
+                    <div className="grid md:grid-cols-2 gap-4 mb-4">
+                      <div>
+                        <label className="text-sm font-medium block mb-1">
+                          Payment Type
+                        </label>
+                        <select
+                          className="border p-2 rounded w-full bg-white"
+                          value={paymentForm.type}
+                          onChange={(e) =>
+                            setPaymentForm((prev) => ({
+                              ...prev,
+                              type: e.target.value as SavedPaymentMethodType
+                            }))
+                          }
+                        >
+                          <option value="PAYU">PayU Online (Recommended)</option>
+                          <option value="UPI">UPI ID</option>
+                          <option value="CARD">Card (Saved Nickname)</option>
+                          <option value="NETBANKING">Netbanking</option>
+                          <option value="WALLET">Wallet</option>
+                          <option value="COD">Cash on Delivery</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="text-sm font-medium block mb-1">
+                          Name this method
+                        </label>
+                        <input
+                          className="border p-2 rounded w-full"
+                          placeholder="e.g. Personal UPI, Work Card"
+                          value={paymentForm.label}
+                          onChange={(e) =>
+                            setPaymentForm((prev) => ({
+                              ...prev,
+                              label: e.target.value
+                            }))
+                          }
+                        />
+                      </div>
+                    </div>
+
+                    {paymentForm.type !== "COD" && (
+                      <div className="mb-4">
+                        <label className="text-sm font-medium block mb-1">
+                          Payment details
+                        </label>
+                        <input
+                          className="border p-2 rounded w-full"
+                          placeholder={
+                            paymentForm.type === "UPI"
+                              ? "yourname@upi"
+                              : paymentForm.type === "CARD"
+                                ? "Card nickname or last 4 digits"
+                                : "Short description"
+                          }
+                          value={paymentForm.details}
+                          onChange={(e) =>
+                            setPaymentForm((prev) => ({
+                              ...prev,
+                              details: e.target.value
+                            }))
+                          }
+                        />
+                        <p className="text-xs text-gray-500 mt-1">
+                          These details are stored only in your browser as preferences. Actual card/UPI processing happens securely via PayU.
+                        </p>
+                      </div>
+                    )}
+
+                    <div className="flex items-center mb-4">
+                      <input
+                        id="default-payment-method"
+                        type="checkbox"
+                        className="mr-2"
+                        checked={paymentForm.isDefault}
+                        onChange={(e) =>
+                          setPaymentForm((prev) => ({
+                            ...prev,
+                            isDefault: e.target.checked
+                          }))
+                        }
+                      />
+                      <label htmlFor="default-payment-method" className="text-sm text-gray-700">
+                        Set as default payment method for future orders
+                      </label>
+                    </div>
+
+                    {paymentFormError && (
+                      <p className="text-sm text-red-600 mb-3">
+                        {paymentFormError}
+                      </p>
+                    )}
+
+                    <div className="flex gap-3">
+                      <Button onClick={handleSavePaymentMethod}>
+                        {editingPaymentId ? "Save Changes" : "Save Payment Method"}
+                      </Button>
+                      <Button
+                        variant="outline"
+                        onClick={resetPaymentForm}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 

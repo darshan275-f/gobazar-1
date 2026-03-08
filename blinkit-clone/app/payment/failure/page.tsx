@@ -45,7 +45,7 @@ function PaymentFailureContent() {
           </h1>
 
           <p className="text-lg text-gray-600 mb-2">
-            We couldn't process your payment.
+            We couldn't process your payment. Your order has not been placed.
           </p>
 
           <p className="text-md text-red-600 mb-8">
