@@ -2,6 +2,7 @@ import express from 'express';
 import { authenticateToken, requireAdmin } from '@/middleware/auth';
 import adminProductController from '@/controllers/adminProductController';
 import adminUserController from '@/controllers/adminUserController';
+import adminCouponController from '@/controllers/adminCouponController';
 import { validateBody } from '@/middleware/validation';
 import { ValidationSchemas } from '@/utils/validation';
 
@@ -22,5 +23,11 @@ router.get('/products/low-stock', adminProductController.getLowStockProducts);
 
 // User Management
 router.get('/users', adminUserController.getAllUsers);
+
+// Coupon Management
+router.get('/coupons', adminCouponController.getAllCoupons);
+router.post('/coupons', adminCouponController.createCoupon);
+router.put('/coupons/:id', adminCouponController.updateCoupon);
+router.delete('/coupons/:id', adminCouponController.deleteCoupon);
 
 export default router;

@@ -9,6 +9,7 @@ import addressRoutes from './addresses';
 import locationRoutes from './location';
 import adminRoutes from './admin';
 import paymentRoutes from './payments';
+import couponRoutes from './coupons';
 import categoryController from '@/controllers/categoryController';
 import productFeedController from '@/controllers/productFeedController';
 
@@ -35,6 +36,7 @@ router.use('/addresses', addressRoutes);
 router.use('/location', locationRoutes);
 router.use('/admin', adminRoutes);
 router.use('/payments', paymentRoutes);
+router.use('/coupons', couponRoutes);
 
 // Legacy route for frontend compatibility
 // Direct subcategories endpoint

@@ -18,6 +18,7 @@ export default function CartPage() {
   const [couponCode, setCouponCode] = useState("")
   const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null)
   const [couponDiscount, setCouponDiscount] = useState(0)
+  const [availableCoupons, setAvailableCoupons] = useState<any[]>([])
 
   useEffect(() => {
     const fetchProducts = async () => {
@@ -35,7 +36,20 @@ export default function CartPage() {
       }
     }
 
+    const fetchCoupons = async () => {
+      try {
+        const response = await fetch("/api/coupons")
+        const data = await response.json()
+        const couponsArray = data.data || data
+        setAvailableCoupons(Array.isArray(couponsArray) ? couponsArray : [])
+      } catch (error) {
+        console.error("Failed to fetch coupons:", error)
+        setAvailableCoupons([])
+      }
+    }
+
     fetchProducts()
+    fetchCoupons()
   }, [])
 
   const cartProducts = items
@@ -71,21 +85,51 @@ export default function CartPage() {
   const finalTotal = subtotal + totalCharges - couponDiscount
 
   const applyCoupon = () => {
-    const validCoupons = {
-      WELCOME50: { discount: 50, minOrder: 200, description: "₹50 off on orders above ₹200" },
-      SAVE20: { discount: 20, minOrder: 100, description: "₹20 off on orders above ₹100" },
-      FIRST10: { discount: 10, minOrder: 50, description: "₹10 off on orders above ₹50" },
-      FREESHIP: { discount: deliveryFee, minOrder: 100, description: "Free delivery on orders above ₹100" },
+    const code = couponCode.trim().toUpperCase()
+    if (!code) {
+      alert("Please enter a coupon code")
+      return
     }
 
-    const coupon = validCoupons[couponCode as keyof typeof validCoupons]
-    if (coupon && subtotal >= coupon.minOrder) {
-      setAppliedCoupon(couponCode)
-      setCouponDiscount(Math.min(coupon.discount, subtotal)) // Don't exceed subtotal
-      setCouponCode("")
-    } else {
-      alert(coupon ? `Minimum order of ₹${coupon.minOrder} required` : "Invalid coupon code")
+    const now = new Date()
+    const coupon = availableCoupons.find((c) => {
+      const matchesCode = String(c.code).toUpperCase() === code
+      const isActive = c.isActive !== false
+      const withinDates =
+        (!c.validFrom || new Date(c.validFrom) <= now) && (!c.validTo || new Date(c.validTo) >= now)
+      return matchesCode && isActive && withinDates
+    })
+
+    if (!coupon) {
+      alert("Invalid coupon code")
+      return
     }
+
+    const minOrder = Number(coupon.minOrderValue || 0)
+    if (subtotal < minOrder) {
+      alert(`Minimum order of ₹${minOrder} required`)
+      return
+    }
+
+    let discount = 0
+    const discountType = String(coupon.discountType).toUpperCase()
+    const discountValue = Number(coupon.discountValue || 0)
+    const maxDiscount = coupon.maxDiscount != null ? Number(coupon.maxDiscount) : undefined
+
+    if (discountType === "PERCENTAGE") {
+      discount = (subtotal * discountValue) / 100
+      if (maxDiscount != null) {
+        discount = Math.min(discount, maxDiscount)
+      }
+    } else {
+      discount = discountValue
+    }
+
+    discount = Math.min(discount, subtotal) // never exceed subtotal
+
+    setAppliedCoupon(code)
+    setCouponDiscount(discount)
+    setCouponCode("")
   }
 
   const removeCoupon = () => {
@@ -270,10 +314,16 @@ export default function CartPage() {
                     </div>
                     <div className="text-xs text-gray-600 bg-gray-50 p-3 rounded-lg">
                       <p className="font-medium mb-1">Available coupons:</p>
-                      <p>• WELCOME50 - ₹50 off on orders above ₹200</p>
-                      <p>• SAVE20 - ₹20 off on orders above ₹100</p>
-                      <p>• FIRST10 - ₹10 off on orders above ₹50</p>
-                      <p>• FREESHIP - Free delivery on orders above ₹100</p>
+                      {availableCoupons.length === 0 && <p>No active coupons right now.</p>}
+                      {availableCoupons.map((coupon) => (
+                        <p key={coupon.id}>
+                          • {coupon.code} -{" "}
+                          {String(coupon.discountType).toUpperCase() === "PERCENTAGE"
+                            ? `${coupon.discountValue}% off`
+                            : `${formatPrice(Number(coupon.discountValue || 0))} off`}{" "}
+                          on orders above ₹{Number(coupon.minOrderValue || 0)}
+                        </p>
+                      ))}
                     </div>
                   </div>
                 )}
