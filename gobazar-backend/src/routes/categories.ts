@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import categoryController from '@/controllers/categoryController';
-import { requireAdmin } from '@/middleware/auth';
+import { authenticateToken, requireAdmin } from '@/middleware/auth';
 
 const router = Router();
 
@@ -13,11 +13,11 @@ router.get('/subcategories/:id', categoryController.getSubcategoryById);
 router.get('/subcategories/slug/:slug', categoryController.getSubcategoryBySlug);
 
 // Admin routes (for future use)
-router.post('/', requireAdmin, categoryController.createCategory);
-router.put('/:id', requireAdmin, categoryController.updateCategory);
-router.delete('/:id', requireAdmin, categoryController.deleteCategory);
-router.post('/subcategories', requireAdmin, categoryController.createSubcategory);
-router.put('/subcategories/:id', requireAdmin, categoryController.updateSubcategory);
-router.delete('/subcategories/:id', requireAdmin, categoryController.deleteSubcategory);
+router.post('/', authenticateToken, requireAdmin, categoryController.createCategory);
+router.put('/:id', authenticateToken, requireAdmin, categoryController.updateCategory);
+router.delete('/:id', authenticateToken, requireAdmin, categoryController.deleteCategory);
+router.post('/subcategories', authenticateToken, requireAdmin, categoryController.createSubcategory);
+router.put('/subcategories/:id', authenticateToken, requireAdmin, categoryController.updateSubcategory);
+router.delete('/subcategories/:id', authenticateToken, requireAdmin, categoryController.deleteSubcategory);
 
 export default router;

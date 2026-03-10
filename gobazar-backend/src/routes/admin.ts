@@ -1,6 +1,7 @@
 import express from 'express';
 import { authenticateToken, requireAdmin } from '@/middleware/auth';
 import adminProductController from '@/controllers/adminProductController';
+import adminUserController from '@/controllers/adminUserController';
 import { validateBody } from '@/middleware/validation';
 import { ValidationSchemas } from '@/utils/validation';
 
@@ -18,5 +19,8 @@ router.delete('/products/:id', adminProductController.deleteProduct);
 router.patch('/products/:id/stock', validateBody(ValidationSchemas.updateStock), adminProductController.updateStock);
 router.post('/products/bulk-update', adminProductController.bulkUpdate);
 router.get('/products/low-stock', adminProductController.getLowStockProducts);
+
+// User Management
+router.get('/users', adminUserController.getAllUsers);
 
 export default router;

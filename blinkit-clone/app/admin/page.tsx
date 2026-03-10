@@ -4,38 +4,112 @@ import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { Package, ShoppingCart, Users, DollarSign, ArrowUpRight, ArrowDownRight, Home } from "lucide-react"
 
-const mockStats = {
-  totalRevenue: 125000,
-  revenueGrowth: 12.5,
-  totalOrders: 1250,
-  ordersGrowth: 8.3,
-  totalProducts: 200,
-  productsGrowth: 5.2,
-  totalUsers: 850,
-  usersGrowth: 15.7,
+type DashboardStats = {
+  totalRevenue: number
+  revenueGrowth: number
+  totalOrders: number
+  ordersGrowth: number
+  totalProducts: number
+  productsGrowth: number
+  totalUsers: number
+  usersGrowth: number
 }
 
-const recentOrders = [
-  { id: "BK001", customer: "John Doe", amount: 108, status: "delivered", time: "2 hours ago" },
-  { id: "BK002", customer: "Jane Smith", amount: 190, status: "on-the-way", time: "1 hour ago" },
-  { id: "BK003", customer: "Mike Johnson", amount: 80, status: "packing", time: "30 minutes ago" },
-  { id: "BK004", customer: "Sarah Wilson", amount: 156, status: "received", time: "15 minutes ago" },
-]
+type RecentOrderSummary = {
+  id: string
+  customer: string
+  amount: number
+  status: string
+  createdAt: string
+}
 
-const topProducts = [
-  { name: "Fresh Bananas", sales: 145, revenue: 5800 },
-  { name: "Fresh Milk", sales: 128, revenue: 3584 },
-  { name: "Red Apples", sales: 89, revenue: 10680 },
-  { name: "Brown Bread", sales: 67, revenue: 2345 },
-]
+const initialStats: DashboardStats = {
+  totalRevenue: 0,
+  revenueGrowth: 0,
+  totalOrders: 0,
+  ordersGrowth: 0,
+  totalProducts: 0,
+  productsGrowth: 0,
+  totalUsers: 0,
+  usersGrowth: 0,
+}
 
 export default function AdminDashboard() {
   const router = useRouter()
+  const [stats, setStats] = useState<DashboardStats>(initialStats)
+  const [recentOrders, setRecentOrders] = useState<RecentOrderSummary[]>([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    // Simulate loading
-    setTimeout(() => setLoading(false), 1000)
+    const fetchData = async () => {
+      try {
+        const token = typeof window !== "undefined" ? localStorage.getItem("auth-token") : null
+        const authHeaders: Record<string, string> = {
+          "Content-Type": "application/json",
+        }
+        if (token) {
+          authHeaders["Authorization"] = `Bearer ${token}`
+        }
+
+        const [statsRes, ordersRes, productsRes] = await Promise.all([
+          fetch("/api/admin/stats/overview", { headers: authHeaders }),
+          fetch("/api/admin/orders", { headers: authHeaders }),
+          fetch("/api/products?limit=1&page=1"),
+        ])
+
+        // Orders stats
+        if (statsRes.ok) {
+          const statsJson = await statsRes.json()
+          const orderStats = statsJson.data || statsJson
+          setStats((prev) => ({
+            ...prev,
+            totalOrders: orderStats.totalOrders || 0,
+            totalRevenue: orderStats.totalRevenue || 0,
+            // For now, keep growth percentages simple
+            revenueGrowth: prev.revenueGrowth || 0,
+            ordersGrowth: prev.ordersGrowth || 0,
+          }))
+        }
+
+        // Recent orders
+        if (ordersRes.ok) {
+          const ordersJson = await ordersRes.json()
+          const ordersData = ordersJson.data || ordersJson
+          const list: RecentOrderSummary[] = Array.isArray(ordersData)
+            ? ordersData
+                .map((o: any) => ({
+                  id: o.id,
+                  customer: o.user?.name || o.user?.email || "Customer",
+                  amount: Number(o.total) || 0,
+                  status: o.status || "RECEIVED",
+                  createdAt: o.createdAt,
+                }))
+                .sort(
+                  (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+                )
+                .slice(0, 4)
+            : []
+          setRecentOrders(list)
+        }
+
+        // Products stats
+        if (productsRes.ok) {
+          const productsJson = await productsRes.json()
+          const total = productsJson.total || (productsJson.products?.length || 0)
+          setStats((prev) => ({
+            ...prev,
+            totalProducts: total,
+            productsGrowth: prev.productsGrowth || 0,
+          }))
+        }
+      } catch (error) {
+        console.error("Failed to load admin dashboard data:", error)
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchData()
   }, [])
 
   if (loading) {
@@ -66,7 +140,7 @@ export default function AdminDashboard() {
             <p className="text-gray-600">Welcome back! Here's what's happening with your store.</p>
           </div>
           <button
-            onClick={() => router.push('/')}
+            onClick={() => router.push("/")}
             className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors"
           >
             <Home className="w-4 h-4" />
@@ -84,18 +158,20 @@ export default function AdminDashboard() {
             </div>
             <div
               className={`flex items-center space-x-1 text-sm ${
-                mockStats.revenueGrowth > 0 ? "text-green-600" : "text-red-600"
+                stats.revenueGrowth > 0 ? "text-green-600" : "text-red-600"
               }`}
             >
-              {mockStats.revenueGrowth > 0 ? (
+              {stats.revenueGrowth > 0 ? (
                 <ArrowUpRight className="w-4 h-4" />
               ) : (
                 <ArrowDownRight className="w-4 h-4" />
               )}
-              <span>{Math.abs(mockStats.revenueGrowth)}%</span>
+              <span>{Math.abs(stats.revenueGrowth)}%</span>
             </div>
           </div>
-          <div className="text-2xl font-bold text-gray-900 mb-1">₹{mockStats.totalRevenue.toLocaleString()}</div>
+          <div className="text-2xl font-bold text-gray-900 mb-1">
+            ₹{Number(stats.totalRevenue || 0).toLocaleString()}
+          </div>
           <div className="text-sm text-gray-600">Total Revenue</div>
         </div>
 
@@ -106,18 +182,20 @@ export default function AdminDashboard() {
             </div>
             <div
               className={`flex items-center space-x-1 text-sm ${
-                mockStats.ordersGrowth > 0 ? "text-green-600" : "text-red-600"
+                stats.ordersGrowth > 0 ? "text-green-600" : "text-red-600"
               }`}
             >
-              {mockStats.ordersGrowth > 0 ? (
+              {stats.ordersGrowth > 0 ? (
                 <ArrowUpRight className="w-4 h-4" />
               ) : (
                 <ArrowDownRight className="w-4 h-4" />
               )}
-              <span>{Math.abs(mockStats.ordersGrowth)}%</span>
+              <span>{Math.abs(stats.ordersGrowth)}%</span>
             </div>
           </div>
-          <div className="text-2xl font-bold text-gray-900 mb-1">{mockStats.totalOrders.toLocaleString()}</div>
+          <div className="text-2xl font-bold text-gray-900 mb-1">
+            {Number(stats.totalOrders || 0).toLocaleString()}
+          </div>
           <div className="text-sm text-gray-600">Total Orders</div>
         </div>
 
@@ -128,18 +206,20 @@ export default function AdminDashboard() {
             </div>
             <div
               className={`flex items-center space-x-1 text-sm ${
-                mockStats.productsGrowth > 0 ? "text-green-600" : "text-red-600"
+                stats.productsGrowth > 0 ? "text-green-600" : "text-red-600"
               }`}
             >
-              {mockStats.productsGrowth > 0 ? (
+              {stats.productsGrowth > 0 ? (
                 <ArrowUpRight className="w-4 h-4" />
               ) : (
                 <ArrowDownRight className="w-4 h-4" />
               )}
-              <span>{Math.abs(mockStats.productsGrowth)}%</span>
+              <span>{Math.abs(stats.productsGrowth)}%</span>
             </div>
           </div>
-          <div className="text-2xl font-bold text-gray-900 mb-1">{mockStats.totalProducts}</div>
+          <div className="text-2xl font-bold text-gray-900 mb-1">
+            {Number(stats.totalProducts || 0).toLocaleString()}
+          </div>
           <div className="text-sm text-gray-600">Total Products</div>
         </div>
 
@@ -150,18 +230,20 @@ export default function AdminDashboard() {
             </div>
             <div
               className={`flex items-center space-x-1 text-sm ${
-                mockStats.usersGrowth > 0 ? "text-green-600" : "text-red-600"
+                stats.usersGrowth > 0 ? "text-green-600" : "text-red-600"
               }`}
             >
-              {mockStats.usersGrowth > 0 ? (
+              {stats.usersGrowth > 0 ? (
                 <ArrowUpRight className="w-4 h-4" />
               ) : (
                 <ArrowDownRight className="w-4 h-4" />
               )}
-              <span>{Math.abs(mockStats.usersGrowth)}%</span>
+              <span>{Math.abs(stats.usersGrowth)}%</span>
             </div>
           </div>
-          <div className="text-2xl font-bold text-gray-900 mb-1">{mockStats.totalUsers}</div>
+          <div className="text-2xl font-bold text-gray-900 mb-1">
+            {Number(stats.totalUsers || 0).toLocaleString()}
+          </div>
           <div className="text-sm text-gray-600">Total Users</div>
         </div>
       </div>
@@ -181,52 +263,48 @@ export default function AdminDashboard() {
                     <div className="text-sm text-gray-600">{order.customer}</div>
                   </div>
                   <div className="text-right">
-                    <div className="font-medium">₹{order.amount}</div>
-                    <div className="text-sm text-gray-600">{order.time}</div>
+                    <div className="font-medium">₹{order.amount.toLocaleString()}</div>
+                    <div className="text-sm text-gray-600">
+                      {new Date(order.createdAt).toLocaleDateString()}{" "}
+                      {new Date(order.createdAt).toLocaleTimeString()}
+                    </div>
                   </div>
                   <div
                     className={`px-2 py-1 rounded-full text-xs font-medium ${
-                      order.status === "delivered"
+                      order.status === "DELIVERED"
                         ? "bg-green-100 text-green-800"
-                        : order.status === "on-the-way"
-                          ? "bg-blue-100 text-blue-800"
-                          : order.status === "packing"
-                            ? "bg-yellow-100 text-yellow-800"
-                            : "bg-gray-100 text-gray-800"
+                        : order.status === "ON_THE_WAY"
+                        ? "bg-blue-100 text-blue-800"
+                        : order.status === "PACKING"
+                        ? "bg-yellow-100 text-yellow-800"
+                        : order.status === "CANCELED"
+                        ? "bg-red-100 text-red-800"
+                        : "bg-gray-100 text-gray-800"
                     }`}
                   >
-                    {order.status.replace("-", " ")}
+                    {order.status.replace(/_/g, " ")}
                   </div>
                 </div>
               ))}
+              {recentOrders.length === 0 && (
+                <div className="text-sm text-gray-500">No recent orders found.</div>
+              )}
             </div>
           </div>
         </div>
 
-        {/* Top Products */}
+        {/* Placeholder Top Products (can be wired to analytics later) */}
         <div className="bg-white rounded-lg shadow-sm border">
           <div className="p-6 border-b">
             <h2 className="text-xl font-semibold">Top Products</h2>
+            <p className="text-sm text-gray-500">
+              Detailed analytics are available on the Product Analytics page.
+            </p>
           </div>
           <div className="p-6">
-            <div className="space-y-4">
-              {topProducts.map((product, index) => (
-                <div key={product.name} className="flex items-center justify-between">
-                  <div className="flex items-center space-x-3">
-                    <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center">
-                      <span className="text-sm font-medium text-green-600">#{index + 1}</span>
-                    </div>
-                    <div>
-                      <div className="font-medium">{product.name}</div>
-                      <div className="text-sm text-gray-600">{product.sales} sales</div>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <div className="font-medium">₹{product.revenue.toLocaleString()}</div>
-                    <div className="text-sm text-gray-600">Revenue</div>
-                  </div>
-                </div>
-              ))}
+            <div className="text-sm text-gray-500">
+              This section can be wired to real sales data once product-level sales analytics are
+              implemented.
             </div>
           </div>
         </div>
@@ -234,3 +312,4 @@ export default function AdminDashboard() {
     </div>
   )
 }
+

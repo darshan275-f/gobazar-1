@@ -18,9 +18,11 @@ export default function ProductAnalyticsPage() {
       try {
         const response = await fetch("/api/products")
         const data = await response.json()
-        setProducts(data)
+        const productsData = data.products || data.data || data
+        setProducts(Array.isArray(productsData) ? productsData : [])
       } catch (error) {
         console.error("Failed to fetch products:", error)
+        setProducts([])
       } finally {
         setLoading(false)
       }
@@ -44,7 +46,8 @@ export default function ProductAnalyticsPage() {
   function getTopCategories(products: Product[]) {
     const categoryCount = products.reduce(
       (acc, product) => {
-        acc[product.category] = (acc[product.category] || 0) + 1
+        const key = product.categoryId || "uncategorized"
+        acc[key] = (acc[key] || 0) + 1
         return acc
       },
       {} as Record<string, number>,
@@ -53,7 +56,7 @@ export default function ProductAnalyticsPage() {
     return Object.entries(categoryCount)
       .sort(([, a], [, b]) => b - a)
       .slice(0, 5)
-      .map(([category, count]) => ({ category, count }))
+      .map(([categoryId, count]) => ({ category: categoryId, count }))
   }
 
   function getPriceRanges(products: Product[]) {
