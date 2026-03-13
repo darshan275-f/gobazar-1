@@ -1,152 +1,116 @@
-import { Request, Response } from "express";
-import { ResponseUtil } from "@/utils/response";
-import { asyncHandler } from "@/middleware/errorHandler";
-import payuService from "@/services/payuService";
-import orderService from "@/services/orderService";
-import { AuthenticatedRequest } from "@/types";
+import { Request, Response } from 'express';
+import { ResponseUtil } from '@/utils/response';
+import { asyncHandler } from '@/middleware/errorHandler';
+import payuService from '@/services/payuService';
+import orderService from '@/services/orderService';
+import { AuthenticatedRequest } from '@/types';
 
 class PaymentController {
-
+  /**
+   * Initiate PayU payment for an order
+   */
   initiatePayment = asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
-
-    console.log("🚀 initiatePayment API called");
-
     const { orderId } = req.body;
     const userId = req.user?.userId;
 
-    console.log("📦 orderId:", orderId);
-    console.log("👤 userId:", userId);
-
     if (!userId) {
-      console.log("❌ User not authenticated");
-      return ResponseUtil.unauthorized(res, "User not authenticated");
+      return ResponseUtil.unauthorized(res, 'User not authenticated');
     }
 
-    console.log("🔎 Fetching order from DB...");
+    console.log('💳 [Payment Controller] Initiating payment for order:', orderId);
 
+    // Get order details
     const order = await orderService.getOrderById(orderId, userId);
 
-    console.log("📦 Order fetched:", order);
-
     if (!order) {
-      console.log("❌ Order not found");
-      return ResponseUtil.notFound(res, "Order not found");
+      return ResponseUtil.notFound(res, 'Order not found');
     }
 
-    if (order.paymentStatus === "PAID") {
-      console.log("⚠️ Order already paid");
-      return ResponseUtil.error(res, "Order already paid", 400);
+    // Check if order already paid
+    if (order.paymentStatus === 'PAID') {
+      return ResponseUtil.error(res, 'Order already paid', 400);
     }
 
-    console.log("💳 Preparing payment request...");
-
+    // Prepare payment request
     const paymentRequest = {
       orderId: order.id,
       amount: Number(order.total),
       productInfo: `Order #${order.id}`,
-      firstName: order.user.name || "Customer",
+      firstName: order.user.name || 'Customer',
       email: order.user.email,
-      phone: order.user.phone
+      phone: order.user.phone,
+      address: order.address.street,
+      city: order.address.city,
+      state: order.address.state,
+      zipcode: order.address.pincode,
+      country: 'India',
     };
 
-    console.log("📤 Payment request:", paymentRequest);
-
+    // Initiate payment
     const paymentData = await payuService.initiatePayment(paymentRequest);
 
-    console.log("✅ Payment data generated:", paymentData);
+    console.log('✅ [Payment Controller] Payment initiated successfully');
 
-    console.log("🌍 PayU URL:", process.env.PAYU_API_URL);
-
-    return ResponseUtil.success(
-      res,
-      {
-        paymentData,
-        payuUrl: process.env.PAYU_API_URL || "https://test.payu.in/_payment"
-      },
-      "Payment initiated"
-    );
+    return ResponseUtil.success(res, {
+      paymentData,
+      payuUrl: process.env.PAYU_API_URL || 'https://secure.payu.in/_payment',
+    }, 'Payment initiated successfully');
   });
 
-
-
+  /**
+   * Handle PayU payment callback (success/failure)
+   */
   handleCallback = asyncHandler(async (req: Request, res: Response) => {
+    console.log('📥 [Payment Controller] Received payment callback');
+    console.log('📥 [Payment Controller] Callback data:', req.body);
 
-    console.log("====================================");
-    console.log("📥 PayU CALLBACK RECEIVED");
-    console.log("====================================");
+    const result = await payuService.processPaymentCallback(req.body);
 
-    try {
-
-      console.log("📥 Raw body:", req.body);
-      console.log("📥 Raw query:", req.query);
-
-      const callbackData = {
-        ...(req.body || {}),
-        ...(req.query || {})
-      };
-
-      console.log("📥 Normalized callback data:", callbackData);
-
-      console.log("🔄 Calling payuService.processPaymentCallback...");
-
-      const result = await payuService.processPaymentCallback(callbackData);
-
-      console.log("✅ Callback processing result:", result);
-
-      if (result.success) {
-
-        console.log("🎉 Payment SUCCESS");
-        console.log("➡️ Redirecting to success page");
-
-        const successUrl =
-          `${process.env.FRONTEND_URL}/payment/success?orderId=${result.orderId}&txnId=${result.transactionId}`;
-
-        console.log("🌍 Redirect URL:", successUrl);
-
-        return res.redirect(successUrl);
-
-      }
-
-      console.log("❌ Payment FAILED");
-
-      const failureUrl =
-        `${process.env.FRONTEND_URL}/payment/failure?orderId=${result.orderId}&message=${encodeURIComponent(result.message)}`;
-
-      console.log("🌍 Redirect URL:", failureUrl);
-
-      return res.redirect(failureUrl);
-
-    } catch (err) {
-
-      console.error("🚨 CALLBACK CRASH DETECTED");
-      console.error(err);
-
-      const errorUrl =
-        `${process.env.FRONTEND_URL}/payment/failure?message=Payment processing error`;
-
-      console.log("🌍 Redirecting to failure page:", errorUrl);
-
-      return res.redirect(errorUrl);
+    if (result.success) {
+      // Redirect to success page with order details
+      res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:3001'}/payment/success?orderId=${result.orderId}&txnId=${result.transactionId}`);
+    } else {
+      // Redirect to failure page
+      res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:3001'}/payment/failure?orderId=${result.orderId}&message=${encodeURIComponent(result.message)}`);
     }
   });
 
-
-
+  /**
+   * Get payment status
+   */
   getPaymentStatus = asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
-
-    console.log("📊 getPaymentStatus API called");
-
     const { transactionId } = req.params;
+    const userId = req.user?.userId;
 
-    console.log("🔎 transactionId:", transactionId);
+    if (!userId) {
+      return ResponseUtil.unauthorized(res, 'User not authenticated');
+    }
+
+    console.log('📊 [Payment Controller] Getting payment status:', transactionId);
 
     const payment = await payuService.getPaymentStatus(transactionId);
 
-    console.log("📄 Payment record:", payment);
-
-    return ResponseUtil.success(res, payment);
+    return ResponseUtil.success(res, payment, 'Payment status retrieved successfully');
   });
 
+  /**
+   * Handle PayU webhook (for server-to-server notifications)
+   */
+  handleWebhook = asyncHandler(async (req: Request, res: Response) => {
+    console.log('🔔 [Payment Webhook] Received webhook notification');
+    console.log('🔔 [Payment Webhook] Webhook data:', req.body);
+
+    try {
+      const result = await payuService.processPaymentCallback(req.body);
+
+      console.log('✅ [Payment Webhook] Webhook processed successfully');
+
+      return ResponseUtil.success(res, { processed: true }, 'Webhook processed successfully');
+    } catch (error) {
+      console.error('❌ [Payment Webhook] Error processing webhook:', error);
+      return ResponseUtil.error(res, 'Failed to process webhook', 500);
+    }
+  });
 }
 
 export default new PaymentController();

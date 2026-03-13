@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { Package, ShoppingCart, Users, DollarSign, ArrowUpRight, ArrowDownRight, Home } from "lucide-react"
+import type { Product } from "@/types"
 
 type DashboardStats = {
   totalRevenue: number
@@ -39,6 +40,7 @@ export default function AdminDashboard() {
   const [stats, setStats] = useState<DashboardStats>(initialStats)
   const [recentOrders, setRecentOrders] = useState<RecentOrderSummary[]>([])
   const [loading, setLoading] = useState(true)
+  const [topProducts, setTopProducts] = useState<Product[]>([])
 
   useEffect(() => {
     const fetchData = async () => {
@@ -51,13 +53,14 @@ export default function AdminDashboard() {
           authHeaders["Authorization"] = `Bearer ${token}`
         }
 
-        const [statsRes, ordersRes, productsRes] = await Promise.all([
+        const [statsRes, ordersRes, productsRes, usersRes] = await Promise.all([
           fetch("/api/admin/stats/overview", { headers: authHeaders }),
           fetch("/api/admin/orders", { headers: authHeaders }),
-          fetch("/api/products?limit=1&page=1"),
+          fetch("/api/products?limit=100&page=1"),
+          fetch("/api/admin/users", { headers: authHeaders }),
         ])
 
-        // Orders stats
+        // Orders / revenue stats
         if (statsRes.ok) {
           const statsJson = await statsRes.json()
           const orderStats = statsJson.data || statsJson
@@ -95,11 +98,29 @@ export default function AdminDashboard() {
         // Products stats
         if (productsRes.ok) {
           const productsJson = await productsRes.json()
-          const total = productsJson.total || (productsJson.products?.length || 0)
+          const products: Product[] = productsJson.products || productsJson.data || []
+          const total = productsJson.total || products.length || 0
           setStats((prev) => ({
             ...prev,
             totalProducts: total,
             productsGrowth: prev.productsGrowth || 0,
+          }))
+
+          const topByStock = [...products]
+            .sort((a, b) => (b.stock || 0) - (a.stock || 0))
+            .slice(0, 5)
+          setTopProducts(topByStock)
+        }
+
+        // Users stats
+        if (usersRes.ok) {
+          const usersJson = await usersRes.json()
+          const usersData = usersJson.data || usersJson
+          const totalUsers = Array.isArray(usersData) ? usersData.length : 0
+          setStats((prev) => ({
+            ...prev,
+            totalUsers,
+            usersGrowth: prev.usersGrowth || 0,
           }))
         }
       } catch (error) {
@@ -293,19 +314,36 @@ export default function AdminDashboard() {
           </div>
         </div>
 
-        {/* Placeholder Top Products (can be wired to analytics later) */}
         <div className="bg-white rounded-lg shadow-sm border">
           <div className="p-6 border-b">
             <h2 className="text-xl font-semibold">Top Products</h2>
             <p className="text-sm text-gray-500">
-              Detailed analytics are available on the Product Analytics page.
+              Based on current inventory levels. For detailed trends, see Product Analytics.
             </p>
           </div>
           <div className="p-6">
-            <div className="text-sm text-gray-500">
-              This section can be wired to real sales data once product-level sales analytics are
-              implemented.
-            </div>
+            {topProducts.length === 0 ? (
+              <div className="text-sm text-gray-500">No products found.</div>
+            ) : (
+              <div className="space-y-4">
+                {topProducts.map((product) => (
+                  <div key={product.id} className="flex items-center justify-between">
+                    <div>
+                      <div className="text-sm font-medium text-gray-900">{product.name}</div>
+                      <div className="text-xs text-gray-500">
+                        {product.categoryId || "Uncategorized"}
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-sm font-semibold text-gray-900">
+                        ₹{Number(product.price || 0).toLocaleString()}
+                      </div>
+                      <div className="text-xs text-gray-500">{product.stock} in stock</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </div>

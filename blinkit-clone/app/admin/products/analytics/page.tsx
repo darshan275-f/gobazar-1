@@ -35,7 +35,6 @@ export default function ProductAnalyticsPage() {
   const analytics = {
     totalProducts: products.length,
     totalValue: products.reduce((sum, p) => sum + p.price * p.stock, 0),
-    averagePrice: products.length > 0 ? products.reduce((sum, p) => sum + p.price, 0) / products.length : 0,
     lowStockItems: products.filter((p) => p.stock > 0 && p.stock <= 10),
     outOfStockItems: products.filter((p) => p.stock === 0),
     topCategories: getTopCategories(products),
@@ -125,7 +124,7 @@ export default function ProductAnalyticsPage() {
       </div>
 
       {/* Key Metrics */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
         <Card>
           <CardContent className="p-6">
             <div className="flex items-center justify-between">
@@ -146,18 +145,6 @@ export default function ProductAnalyticsPage() {
                 <p className="text-3xl font-bold text-gray-900">{formatPrice(analytics.totalValue)}</p>
               </div>
               <DollarSign className="h-8 w-8 text-green-600" />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-600">Average Price</p>
-                <p className="text-3xl font-bold text-gray-900">{formatPrice(analytics.averagePrice)}</p>
-              </div>
-              <TrendingUp className="h-8 w-8 text-purple-600" />
             </div>
           </CardContent>
         </Card>

@@ -9,9 +9,9 @@ router.post('/initiate', authenticateToken, paymentController.initiatePayment);
 router.get('/status/:transactionId', authenticateToken, paymentController.getPaymentStatus);
 
 // PayU callback routes (no auth required)
-// Support both POST and GET because some PayU flows use GET with query params
-router.post('/callback', paymentController.handleCallback);
-router.get('/callback', paymentController.handleCallback);
-// router.post('/webhook', paymentController.handleWebhook);
+// Separate endpoints for success and failure, both processed by the same handler
+router.post('/callback/success', paymentController.handleCallback);
+router.post('/callback/failure', paymentController.handleCallback);
+router.post('/webhook', paymentController.handleWebhook);
 
 export default router;

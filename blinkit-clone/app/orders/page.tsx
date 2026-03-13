@@ -41,14 +41,16 @@ export default function OrdersPage() {
         const result = await response.json()
         const ordersFromApi: Order[] = (result.data || result) as Order[] // Handle both paginated and direct response
 
-        // Only treat orders with confirmed payment as "placed"
-        const confirmedOrders = ordersFromApi.filter(
+        // Show all non-failed orders (including PENDING so users can see in-progress orders)
+        const visibleOrders = ordersFromApi.filter(
           (order) =>
-            order.paymentStatus === undefined || order.paymentStatus === "PAID"
+            order.paymentStatus === undefined ||
+            order.paymentStatus === "PAID" ||
+            order.paymentStatus === "PENDING"
         )
 
         setOrders(
-          confirmedOrders.sort(
+          visibleOrders.sort(
             (a, b) =>
               new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
           ),
