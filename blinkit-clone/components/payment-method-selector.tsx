@@ -8,7 +8,7 @@ import { CreditCard, Wallet, Smartphone, Building2, Check, ChevronRight, Shield,
 
 interface PaymentMethod {
   id: string
-  type: "payu" | "upi" | "card" | "netbanking" | "wallet" | "cod"
+  type: "razorpay" | "upi" | "card" | "netbanking" | "wallet" | "cod"
   name: string
   description: string
   icon: React.ReactNode
@@ -21,10 +21,10 @@ interface PaymentMethod {
 
 const paymentMethods: PaymentMethod[] = [
   {
-    id: "payu",
-    type: "payu",
-    name: "PayU Online Payment",
-    description: "UPI, Cards, Net Banking & More",
+    id: "razorpay",
+    type: "razorpay",
+    name: "Razorpay Online Payment",
+    description: "UPI, Cards, Net Banking & Wallets",
     icon: <CreditCard className="w-5 h-5" />,
     popular: true,
     processingTime: "Instant",
@@ -297,7 +297,7 @@ export function PaymentMethodSelector({
           </div>
         ) : selectedMethod === "cod" ? (
           "Place Order (Cash on Delivery)"
-        ) : selectedMethod === "payu" ? (
+        ) : selectedMethod === "razorpay" ? (
           `Proceed to Payment - ${formatPrice(total)}`
         ) : (
           `Pay ${

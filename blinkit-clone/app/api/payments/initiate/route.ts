@@ -5,7 +5,7 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
     
-    console.log('💳 [Payment API] Initiating payment for order:', body.orderId)
+    console.log('💳 [Payment API] Creating Razorpay order for:', body.orderId)
     
     // Get auth token from request headers
     const authHeader = request.headers.get('authorization')
@@ -17,7 +17,7 @@ export async function POST(request: NextRequest) {
       )
     }
     
-    const backendUrl = `${BACKEND_URL}/api/payments/initiate`
+    const backendUrl = `${BACKEND_URL}/api/payments/razorpay/order`
     
     const response = await fetch(backendUrl, {
       method: 'POST',
@@ -40,7 +40,7 @@ export async function POST(request: NextRequest) {
     }
 
     const data = await response.json()
-    console.log('✅ [Payment API] Payment initiated successfully')
+    console.log('✅ [Payment API] Razorpay order created successfully')
 
     return NextResponse.json(data)
   } catch (error) {

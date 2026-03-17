@@ -7,12 +7,17 @@ import { Header } from "@/components/header"
 import { AddressSelector } from "@/components/address-selector"
 import { PaymentMethodSelector } from "@/components/payment-method-selector"
 import { DeliveryInfoBanner } from "@/components/delivery-info-banner"
-import { PayUPaymentForm } from "@/components/payu-payment-form"
 import { formatPrice } from "@/lib/utils"
 import { calculateDeliveryCharges } from "@/lib/serviceability"
 import type { Product, Address } from "@/types"
 import { useCart } from "@/contexts/cart-context"
 import { useAuth } from "@/contexts/auth-context"
+
+declare global {
+  interface Window {
+    Razorpay?: any
+  }
+}
 
 const deliverySlots = [
   { id: "1", time: "8:00 AM - 10:00 AM", available: true },
@@ -34,7 +39,7 @@ export default function CheckoutPage() {
   const [loadingAddresses, setLoadingAddresses] = useState(true)
   const [selectedAddress, setSelectedAddress] = useState<Address | null>(null)
   const [selectedSlot, setSelectedSlot] = useState<string>("")
-  const [selectedPayment, setSelectedPayment] = useState<string>("payu")
+  const [selectedPayment, setSelectedPayment] = useState<string>("razorpay")
   const [isPlacingOrder, setIsPlacingOrder] = useState(false)
   const [showServiceabilityChecker, setShowServiceabilityChecker] = useState(false)
 
@@ -203,7 +208,7 @@ export default function CheckoutPage() {
       const orderData = {
         addressId: selectedAddress.id,
         deliverySlot: selectedSlot,
-        paymentMethod: selectedPayment === 'payu' ? 'ONLINE' : selectedPayment.toUpperCase(),
+        paymentMethod: selectedPayment === 'razorpay' ? 'ONLINE' : selectedPayment.toUpperCase(),
         items: items.map(item => ({
           productId: item.productId,
           variantId: item.variantId,
@@ -232,10 +237,10 @@ export default function CheckoutPage() {
       
       console.log('✅ [Checkout] Order created:', orderId)
 
-      // If PayU payment selected, initiate payment
-      if (selectedPayment === 'payu') {
-        console.log('💳 [Checkout] Initiating PayU payment...')
-        await handlePayUPayment(orderId)
+      // If online payment selected, initiate Razorpay payment
+      if (selectedPayment === 'razorpay') {
+        console.log('💳 [Checkout] Initiating Razorpay payment...')
+        await handleRazorpayPayment(orderId)
       } else {
         // COD order - clear cart and redirect to order details
         await clearCart()
@@ -250,9 +255,19 @@ export default function CheckoutPage() {
     }
   }
 
-  const handlePayUPayment = async (orderId: string) => {
+  const loadRazorpayScript = () =>
+    new Promise<boolean>((resolve) => {
+      if (window.Razorpay) return resolve(true)
+      const script = document.createElement("script")
+      script.src = "https://checkout.razorpay.com/v1/checkout.js"
+      script.onload = () => resolve(true)
+      script.onerror = () => resolve(false)
+      document.body.appendChild(script)
+    })
+
+  const handleRazorpayPayment = async (orderId: string) => {
     try {
-      console.log('💳 [PayU] Initiating payment for order:', orderId)
+      console.log('💳 [Razorpay] Creating Razorpay order for:', orderId)
 
       const response = await fetch('/api/payments/initiate', {
         method: 'POST',
@@ -269,33 +284,94 @@ export default function CheckoutPage() {
       }
 
       const result = await response.json()
-      console.log('✅ [PayU] Payment data received:', result)
+      const razorpayOrder = result.data
+      console.log('✅ [Razorpay] Order received:', razorpayOrder)
 
-      // Create and submit PayU payment form
-      const form = document.createElement('form')
-      form.method = 'POST'
-      form.action = result.data.payuUrl || 'https://test.payu.in/_payment'
+      const ok = await loadRazorpayScript()
+      if (!ok) throw new Error("Failed to load Razorpay Checkout")
 
-      // Add all PayU parameters
-      const paymentData = result.data.paymentData
-      Object.keys(paymentData).forEach(key => {
-        const input = document.createElement('input')
-        input.type = 'hidden'
-        input.name = key
-        input.value = paymentData[key]
-        form.appendChild(input)
+      const options = {
+        key: razorpayOrder.keyId,
+        amount: razorpayOrder.amount,
+        currency: razorpayOrder.currency || "INR",
+        name: "GoBazar",
+        description: `Order #${orderId}`,
+        order_id: razorpayOrder.razorpayOrderId,
+        prefill: {
+          name: user?.name || "Customer",
+          email: user?.email,
+          contact: user?.phone,
+        },
+        notes: {
+          appOrderId: orderId,
+        },
+        theme: { color: "#16a34a" },
+        handler: async (response: any) => {
+          try {
+            const verifyRes = await fetch("/api/payments/verify", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${localStorage.getItem("auth-token")}`,
+              },
+              body: JSON.stringify(response),
+            })
+
+            const verifyJson = await verifyRes.json()
+            if (!verifyRes.ok) {
+              throw new Error(verifyJson.error || "Payment verification failed")
+            }
+
+            await clearCart()
+            alert("Payment successful! Order placed.")
+            router.push(`/orders/${orderId}`)
+          } catch (e) {
+            console.error("❌ [Razorpay] Verification error:", e)
+            alert(e instanceof Error ? e.message : "Payment verification failed")
+          }
+        },
+        modal: {
+          ondismiss: async () => {
+            console.warn("⚠️ [Razorpay] Checkout dismissed")
+            try {
+              await fetch("/api/payments/cancel", {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  Authorization: `Bearer ${localStorage.getItem("auth-token")}`,
+                },
+                body: JSON.stringify({ orderId, reason: "Checkout dismissed" }),
+              })
+            } catch (e) {
+              console.error("❌ [Razorpay] Cancel call failed:", e)
+            }
+          },
+        },
+      }
+
+      const rzp = new window.Razorpay(options)
+      rzp.on("payment.failed", async (resp: any) => {
+        try {
+          const reason =
+            resp?.error?.description ||
+            resp?.error?.reason ||
+            resp?.error?.code ||
+            "Payment failed"
+          await fetch("/api/payments/cancel", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${localStorage.getItem("auth-token")}`,
+            },
+            body: JSON.stringify({ orderId, reason }),
+          })
+        } catch (e) {
+          console.error("❌ [Razorpay] Cancel after failure failed:", e)
+        }
       })
-
-      document.body.appendChild(form)
-      
-      // Clear cart before redirecting to PayU
-      await clearCart()
-      console.log('🛒 [PayU] Cart cleared before payment redirect')
-      
-      console.log('💳 [PayU] Submitting payment form...')
-      form.submit()
+      rzp.open()
     } catch (error) {
-      console.error('❌ [PayU] Error initiating payment:', error)
+      console.error('❌ [Razorpay] Error initiating payment:', error)
       alert(error instanceof Error ? error.message : 'Failed to initiate payment. Please try again.')
       throw error
     }

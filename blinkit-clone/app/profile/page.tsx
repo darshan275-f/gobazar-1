@@ -22,7 +22,7 @@ import {
 import { useAuth } from "@/contexts/auth-context"
 import Link from "next/link"
 
-type SavedPaymentMethodType = "PAYU" | "UPI" | "CARD" | "NETBANKING" | "WALLET" | "COD"
+type SavedPaymentMethodType = "RAZORPAY" | "UPI" | "CARD" | "NETBANKING" | "WALLET" | "COD"
 
 interface SavedPaymentMethod {
   id: string
@@ -63,7 +63,7 @@ export default function ProfilePage() {
     details: string
     isDefault: boolean
   }>({
-    type: "PAYU",
+    type: "RAZORPAY",
     label: "",
     details: "",
     isDefault: false
@@ -233,7 +233,7 @@ export default function ProfilePage() {
 
   const resetPaymentForm = () => {
     setPaymentForm({
-      type: "PAYU",
+      type: "RAZORPAY",
       label: "",
       details: "",
       isDefault: false
@@ -711,7 +711,7 @@ export default function ProfilePage() {
                             }))
                           }
                         >
-                          <option value="PAYU">PayU Online (Recommended)</option>
+                          <option value="RAZORPAY">Razorpay Online (Recommended)</option>
                           <option value="UPI">UPI ID</option>
                           <option value="CARD">Card (Saved Nickname)</option>
                           <option value="NETBANKING">Netbanking</option>
@@ -761,7 +761,7 @@ export default function ProfilePage() {
                           }
                         />
                         <p className="text-xs text-gray-500 mt-1">
-                          These details are stored only in your browser as preferences. Actual card/UPI processing happens securely via PayU.
+                          These details are stored only in your browser as preferences. Actual card/UPI processing happens securely via Razorpay.
                         </p>
                       </div>
                     )}
